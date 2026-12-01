@@ -33,7 +33,7 @@ import type { LetterGrade } from '@/lib/letterGrade';
 
 const NeighborhoodMap = dynamic(() => import('@/components/NeighborhoodMap'), {
   ssr: false,
-  loading: () => <div>Loading map...</div>,
+  loading: () => <div>Loading map…</div>,
 });
 
 // Compare mode (see the comment where it is used in the page component).

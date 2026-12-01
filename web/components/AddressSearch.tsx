@@ -262,7 +262,7 @@ export default function AddressSearch({ onAddressSelect, initialQuery }: Address
       )}
 
       {SEARCH_ERRORS[status] && <div className="search-error">{SEARCH_ERRORS[status]}</div>}
-      {status === 'searching' && <div className="search-loading">Searching...</div>}
+      {status === 'searching' && <div className="search-loading">Searching…</div>}
     </div>
   );
 }
