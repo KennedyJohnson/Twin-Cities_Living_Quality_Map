@@ -3,7 +3,7 @@ Shared Overpass API client with mirror fallback.
 
 The public overpass-api.de instance is frequently overloaded/unreachable
 (seen repeatedly as 120s+ connect timeouts during full pipeline runs, once
-for every OSM-based source at both district and zip granularity - this can
+for every OSM-based source - this can
 add tens of minutes to a single build). Every OSM-based cleaner used to
 retry that same single endpoint 2-3 times with backoff, which just waits
 out the same dead server repeatedly instead of trying an alternative.

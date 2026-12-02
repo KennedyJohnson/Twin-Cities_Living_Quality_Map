@@ -8,7 +8,7 @@ frequently overloaded/unreachable - a full pipeline build could stall for
 25-55+ minutes waiting out repeated ~120s connection timeouts across the
 ~8 OSM-based sources (schools, groceries, restaurants, healthcare, transit,
 trails, apartment buildings, and the walk-score street network), each
-queried at both district and zip granularity. core/overpass.py's
+queried for every district. core/overpass.py's
 mirror-fallback helper mitigated that; this module removes the live network
 dependency entirely for these sources. Every query answered here is local
 CPU work over an already-downloaded file, with zero timeout risk.
@@ -50,7 +50,7 @@ EXTRACT_MAX_AGE_DAYS = 30  # OSM building/amenity/trail data barely changes week
 # Each query_osm() call re-scans the entire ~285MB extract (a full
 # osmium.apply_file pass), which takes minutes even though it's pure local
 # CPU work with no network risk. Cleaners call query_osm() once per city
-# (and walkability/walk_score once per granularity too) with the exact same
+# (and walkability/walk_score too) with the exact same
 # matcher/bbox each time - the boundary/district filtering that actually
 # varies by city happens downstream on the returned elements, not in the
 # query itself. So the raw elements list is cacheable per (cache_key, bbox)

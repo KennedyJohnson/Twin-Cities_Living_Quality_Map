@@ -18,7 +18,8 @@ import AffordabilityTrendChart from './AffordabilityTrendChart';
 import IndexComparisonChart from './IndexComparisonChart';
 import ScoreHistoryChart from './ScoreHistoryChart';
 import TopDistrictsRanking from './TopDistrictsRanking';
-import GradeBadge from './GradeBadge';
+import GradeBadge, { rankAmong } from './GradeBadge';
+import CommunityNeighborhoods from './CommunityNeighborhoods';
 import { percentileRank, getLetterGrade } from '@/lib/letterGrade';
 import { loadNeighborhoodData } from '@/lib/loadNeighborhoodData';
 import { cityForDistrictId } from '@/lib/geo';
@@ -41,7 +42,6 @@ function diffColor(diffPct: number | null, isGood: boolean): string {
 interface NeighborhoodSidebarProps {
   district: Neighborhood | null;
   onSelectDistrict?: (district: Neighborhood) => void;
-  granularity?: 'district' | 'zip';
   reviewsUrl?: string | null;
   reviewsLinkIsNamedPlace?: boolean;
   // The component currently coloring the map (e.g. "transportation"). When a
@@ -122,7 +122,7 @@ interface AffordabilityFile {
   districts: Record<string, Affordability>;
 }
 
-export default function NeighborhoodSidebar({ district, onSelectDistrict, granularity = 'district', reviewsUrl, reviewsLinkIsNamedPlace = false, scoreMetric, colorMetric = null, personalWeights = null, onExpandedIndexChange, center = null, maxRent = null, maxHomeValue = null, housingMode, minBeds = null, listingPrefs }: NeighborhoodSidebarProps) {
+export default function NeighborhoodSidebar({ district, onSelectDistrict, reviewsUrl, reviewsLinkIsNamedPlace = false, scoreMetric, colorMetric = null, personalWeights = null, onExpandedIndexChange, center = null, maxRent = null, maxHomeValue = null, housingMode, minBeds = null, listingPrefs }: NeighborhoodSidebarProps) {
   const [affordability, setAffordability] = useState<Record<string, Affordability>>({});
   const [acsYear, setAcsYear] = useState<number | null>(null);
   const [expandedIndex, setExpandedIndex] = useState<string | null>(null);
@@ -133,7 +133,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
   // selected district.
   useEffect(() => {
     setExpandedIndex(district && scoreMetric && scoreMetric !== 'health_score' ? scoreMetric : null);
-  }, [district?.district_id, district?.is_radius, district?.is_zip]);
+  }, [district?.district_id, district?.is_radius]);
 
   useEffect(() => {
     if (district && scoreMetric && scoreMetric !== 'health_score') {
@@ -153,20 +153,16 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
     onExpandedIndexChangeRef.current?.(expandedIndex);
   }, [expandedIndex]);
   const [allNeighborhoods, setAllNeighborhoods] = useState<Neighborhood[]>([]);
-  const [allZips, setAllZips] = useState<Neighborhood[]>([]);
   const [radiusScoreSamples, setRadiusScoreSamples] = useState<Record<string, number[]>>({});
 
   useEffect(() => {
     Promise.all([
       fetch('/data/affordability_stpaul.json').then((r) => (r.ok ? r.json() : null)) as Promise<AffordabilityFile | null>,
       fetch('/data/affordability_mpls.json').then((r) => (r.ok ? r.json() : null)) as Promise<AffordabilityFile | null>,
-      // ZIP codes and district ids never collide, so this can merge
-      // straight into the same lookup keyed by district_id/zip code.
-      fetch('/data/affordability_zip.json').then((r) => (r.ok ? r.json() : null)) as Promise<AffordabilityFile | null>,
     ])
-      .then(([stpaul, mpls, zip]) => {
-        setAffordability({ ...(stpaul?.districts || {}), ...(mpls?.districts || {}), ...(zip?.districts || {}) });
-        setAcsYear(stpaul?.acs_year ?? mpls?.acs_year ?? zip?.acs_year ?? null);
+      .then(([stpaul, mpls]) => {
+        setAffordability({ ...(stpaul?.districts || {}), ...(mpls?.districts || {}) });
+        setAcsYear(stpaul?.acs_year ?? mpls?.acs_year ?? null);
       })
       .catch(() => setAffordability({}));
 
@@ -177,22 +173,14 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
       .then(([stpaul, mpls]) => setAllNeighborhoods([...stpaul.neighborhoods, ...mpls.neighborhoods]))
       .catch(() => setAllNeighborhoods([]));
 
-    // ZIP-granularity selections are normalized in their own separate pool
-    // (compute_health_scores_zip - every metro ZIP against every other
-    // ZIP), so grading/averaging a ZIP against the 28-district pool below
-    // would compare it against the wrong distribution.
-    loadNeighborhoodData('zip')
-      .then((zip) => setAllZips(zip.neighborhoods))
-      .catch(() => setAllZips([]));
-
     // A radius/place click (search, map click in "place" mode, an apartment
-    // building) scores on a visibly different scale than a district or ZIP -
+    // building) scores on a visibly different scale than a district -
     // fewer metrics are available client-side (Opportunity's permits/
     // unemployment and Walk/Bike Score's distance decay aren't shipped to
     // the browser, so their weight redistributes onto what's left), and
     // pipeline/tests/sanity_check_place_scoring.py shows radius health_score
     // running ~6 points below the same spot's district score city-wide.
-    // Grading a radius result against the district/ZIP pool below therefore
+    // Grading a radius result against the district pool below therefore
     // reads as unfairly harsh (routinely D/F even inside an "A" district) -
     // it needs its own distribution of other radius scores to rank against
     // instead. See pipeline/exports/export_radius_score_samples.py.
@@ -202,7 +190,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
       .catch(() => setRadiusScoreSamples({}));
   }, []);
 
-  const comparisonPool = district?.is_zip ? allZips : allNeighborhoods;
+  const comparisonPool = allNeighborhoods;
   const useRadiusSamples = !!district?.is_radius && Object.keys(radiusScoreSamples).length > 0;
 
   const healthScoreGrade = !district
@@ -214,6 +202,17 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
     : comparisonPool.length > 0
     ? percentileRank(district.health_score, comparisonPool.map((n) => n.health_score))
     : null;
+
+  // Districts get a rank among the 28 (radius results keep a percentile -
+  // they're compared against sampled 1-mile areas, not ranked districts).
+  const rankPool = !district || district.is_radius ? [] : comparisonPool;
+  const heroRank = !district || rankPool.length === 0
+    ? null
+    : personalWeights
+    ? rankAmong(computeMatchScore(district, personalWeights), rankPool.map((n) => computeMatchScore(n, personalWeights)))
+    : rankAmong(district.health_score, rankPool.map((n) => n.health_score));
+  const indexRank = (key: string, value: number) =>
+    rankAmong(value, rankPool.map((n) => n.indices[key]).filter((v): v is number => v != null));
 
   const indexGrade = (key: string, value: number): number | null => {
     if (useRadiusSamples) {
@@ -229,22 +228,15 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
     return percentileRank(value, values);
   };
 
-  // Same-city (or same-pool, for a ZIP selection) average for a raw
-  // affordability field, so the panel can show a vs-average diff the same
-  // way every other metric already does. Zip codes and district ids never
-  // collide numerically, but zips are 5 digits (>= 10000) vs. districts'
-  // 1-17/100-111, so that's used to split the combined `affordability`
-  // lookup back into the right comparison pool.
+  // Same-city average for a raw affordability field, so the panel can show
+  // a vs-average diff the same way every other metric already does.
   const districtAverageAffordability = (field: keyof Affordability): number | null => {
     if (trendDistrictId == null) return null;
-    const isZipPool = district?.is_zip ?? false;
-    const sameCity = isZipPool ? null : cityForDistrictId(trendDistrictId);
+    const sameCity = cityForDistrictId(trendDistrictId);
     const values: number[] = [];
     for (const [key, entry] of Object.entries(affordability)) {
       const id = Number(key);
-      const keyIsZip = id >= 10000;
-      if (isZipPool !== keyIsZip) continue;
-      if (!isZipPool && cityForDistrictId(id) !== sameCity) continue;
+      if (cityForDistrictId(id) !== sameCity) continue;
       const value = entry[field];
       if (value != null) values.push(value);
     }
@@ -253,7 +245,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
   };
 
   // For metrics with no time-series history, show the average across all
-  // (non-radius) districts/zips as a rough point of comparison instead.
+  // (non-radius) districts as a rough point of comparison instead.
   const districtAverageRate = (metricKey: string): number | null => {
     const rates = comparisonPool
       .filter((n) => !n.is_radius)
@@ -276,9 +268,9 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
     return (
       <div className="sidebar">
         <div className="no-selection">
-          {granularity === 'zip' ? 'Click a ZIP code on the map to view details' : 'Click a district on the map to view details'}
+          Click a district on the map to view details
         </div>
-        <TopDistrictsRanking onSelectDistrict={onSelectDistrict} granularity={granularity} personalWeights={personalWeights} />
+        <TopDistrictsRanking onSelectDistrict={onSelectDistrict} personalWeights={personalWeights} />
       </div>
     );
   }
@@ -298,7 +290,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
     if (componentPercentiles.length === 0) return null;
     const strengths = componentPercentiles.filter((c) => c.percentile >= 65).sort((a, b) => b.percentile - a.percentile).slice(0, 2);
     const weaknesses = componentPercentiles.filter((c) => c.percentile <= 35).sort((a, b) => a.percentile - b.percentile).slice(0, 2);
-    const comparisonNoun = district.is_radius ? 'nearby 1-mile areas' : district.is_zip ? 'ZIP codes' : 'districts';
+    const comparisonNoun = district.is_radius ? 'nearby 1-mile areas' : 'districts';
     if (strengths.length === 0 && weaknesses.length === 0) return `Close to average across the board compared with other ${comparisonNoun}.`;
     const parts: string[] = [];
     if (strengths.length > 0) parts.push(`Stronger ${strengths.map((c) => c.label.toLowerCase()).join(' and ')}`);
@@ -331,13 +323,19 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
           ? `1-mile radius${district.population > 0 ? ` • ~${district.population.toLocaleString()} residents nearby` : ''}`
           : `Population: ${district.population.toLocaleString()}`}
       </div>
+      {!district.is_radius && cityForDistrictId(district.district_id) === 'mpls' && (
+        <CommunityNeighborhoods communityName={district.district_name} />
+      )}
+      {!district.is_radius && (
+        <p className="spot-hint">Click anywhere inside {district.district_name} to score that exact spot (1-mile radius).</p>
+      )}
 
 
       <div className="score-hero">
         <div className="score-hero-label">{personalWeights ? 'Your weighted score' : 'Living Quality Score'}</div>
         <div className="health-score-display">
           {Math.round(personalWeights ? computeMatchScore(district, personalWeights) : district.health_score)}
-          <GradeBadge percentile={healthScoreGrade} size="large" />
+          <GradeBadge percentile={healthScoreGrade} rank={heroRank} size="large" />
         </div>
         {scoreSummary && <p className="score-hero-summary">{scoreSummary}</p>}
         {personalWeights && (
@@ -363,7 +361,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
             </div>
             {avg != null && (
               <div style={{ fontSize: '11px', color: '#777' }}>
-                {district.is_zip ? 'All-zip' : 'All-district'} avg: {def.format(avg)}
+                All-district avg: {def.format(avg)}
                 {district.is_radius ? ' · value is for the surrounding district' : ''}
               </div>
             )}
@@ -388,7 +386,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
                 <div className="index-name">{indexLabels[key]}</div>
                 <div className="index-score">
                   {Math.round(district.indices[key]!)}
-                  <GradeBadge percentile={indexGrade(key, district.indices[key]!)} />
+                  <GradeBadge percentile={indexGrade(key, district.indices[key]!)} rank={indexRank(key, district.indices[key]!)} />
                 </div>
               </div>
             ))}
@@ -427,7 +425,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
                         </div>
                         {avg != null && (
                           <div style={{ fontSize: '11px', color: '#999', marginTop: '2px' }}>
-                            {district.is_zip ? 'All-zip' : 'Citywide'} avg: {format(Math.round(avg))}
+                            Citywide avg: {format(Math.round(avg))}
                             {diffPct != null && (
                               <span style={{ color: diffColor(diffPct, isGood) }}>
                                 {' '}({diffPct >= 0 ? '+' : ''}{diffPct.toFixed(0)}%)
@@ -455,7 +453,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
                         </div>
                         {avg != null && (
                           <div style={{ fontSize: '11px', color: '#999', marginTop: '2px' }}>
-                            {district.is_zip ? 'All-zip' : 'Citywide'} avg: {avg.toFixed(3)}
+                            Citywide avg: {avg.toFixed(3)}
                             {diffPct != null && (
                               <span style={{ color: diffColor(diffPct, isGood) }}>
                                 {' '}({diffPct >= 0 ? '+' : ''}{diffPct.toFixed(0)}%)
@@ -556,7 +554,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
                           const isGood = diffPct != null && (isMetricInverted(metricKey) ? diffPct < 0 : diffPct >= 0);
                           return (
                             <div style={{ fontSize: '11px', color: '#999', marginTop: '2px' }}>
-                              {district.is_zip ? 'All-zip' : 'All-district'} avg rate: {avg.toFixed(1)}
+                              All-district avg rate: {avg.toFixed(1)}
                               {diffPct != null && (
                                 <span style={{ color: diffColor(diffPct, isGood) }}>
                                   {' '}({diffPct >= 0 ? '+' : ''}{diffPct.toFixed(0)}%)
@@ -631,7 +629,7 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, granul
         />
 
         {!district.is_radius && (
-          <ScoreHistoryChart areaType={district.is_zip ? 'zip' : 'district'} areaId={district.district_id} />
+          <ScoreHistoryChart areaType="district" areaId={district.district_id} />
         )}
       </details>
 

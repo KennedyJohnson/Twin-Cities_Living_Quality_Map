@@ -11,9 +11,8 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 import json
 import pandas as pd
 from pathlib import Path
-from core.load import _fetch_arcgis_paginated, load_zip_boundaries
+from core.load import _fetch_arcgis_paginated
 from core.date_window import filter_recent_years
-from shapely.geometry import Point, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 MPLS_SOURCES = json.loads((PIPELINE_DIR / "config" / "mpls_sources.json").read_text())
@@ -62,13 +61,10 @@ EXCLUDED_OFFENSE_CATEGORIES = {
 }
 
 
-def clean_crime_mpls(crosswalk_file=CROSSWALK_FILE, granularity="district"):
+def clean_crime_mpls(crosswalk_file=CROSSWALK_FILE):
     """
-    Fetch Minneapolis crime data and assign district_id via crosswalk
-    (district granularity), or via direct point-in-polygon against zip
-    boundaries using the feed's own longitude/latitude (zip granularity -
-    more accurate than the crosswalk anyway, but district granularity keeps
-    the crosswalk for continuity with existing scores).
+    Fetch Minneapolis crime data and assign district_id via the
+    neighborhood->community crosswalk.
 
     Returns:
         DataFrame with columns: district_id, offense_category, occurred_date
@@ -96,40 +92,19 @@ def clean_crime_mpls(crosswalk_file=CROSSWALK_FILE, granularity="district"):
         "Precinct": "precinct",
     })
 
-    if granularity == "zip":
-        crime = crime.dropna(subset=["longitude", "latitude"])
-        boundaries = load_zip_boundaries()
-        boundary_map = {f["properties"]["district_id"]: shape(f["geometry"]) for f in boundaries["features"]}
+    crosswalk = json.loads(Path(crosswalk_file).read_text())
+    crime["community_name"] = crime["Neighborhood"].map(
+        lambda x: crosswalk.get(str(x).strip())
+    )
 
-        def find_zone(row):
-            point = Point(row["longitude"], row["latitude"])
-            for zone_id, polygon in boundary_map.items():
-                if polygon.contains(point):
-                    return zone_id
-            return None
+    before_filter = len(crime)
+    crime = crime.dropna(subset=["community_name"])
+    after_filter = len(crime)
+    filtered_count = before_filter - after_filter
+    if filtered_count > 0:
+        print(f"[WARNING] Filtered {filtered_count} MPLS crime records with unmapped neighborhoods")
 
-        crime["district_id"] = crime.apply(find_zone, axis=1)
-        before_filter = len(crime)
-        crime = crime.dropna(subset=["district_id"])
-        after_filter = len(crime)
-        filtered_count = before_filter - after_filter
-        if filtered_count > 0:
-            print(f"[WARNING] Filtered {filtered_count} MPLS crime records with no zip match via spatial join")
-        crime["district_id"] = crime["district_id"].astype(int)
-    else:
-        crosswalk = json.loads(Path(crosswalk_file).read_text())
-        crime["community_name"] = crime["Neighborhood"].map(
-            lambda x: crosswalk.get(str(x).strip())
-        )
-
-        before_filter = len(crime)
-        crime = crime.dropna(subset=["community_name"])
-        after_filter = len(crime)
-        filtered_count = before_filter - after_filter
-        if filtered_count > 0:
-            print(f"[WARNING] Filtered {filtered_count} MPLS crime records with unmapped neighborhoods")
-
-        crime["district_id"] = crime["community_name"].map(COMMUNITY_TO_DISTRICT_ID)
+    crime["district_id"] = crime["community_name"].map(COMMUNITY_TO_DISTRICT_ID)
 
     # Restricted to a shared recent-years window so this compares fairly
     # against St. Paul's longer crime history - see core/date_window.py.

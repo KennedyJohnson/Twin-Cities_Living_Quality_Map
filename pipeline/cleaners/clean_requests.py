@@ -17,11 +17,10 @@ from shapely.geometry import Point, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 
-def clean_requests(granularity="district"):
+def clean_requests():
     """
-    Clean requests data. Map to districts or zips via spatial join of
-    Latitude/Longtitude against boundary polygons. granularity: 'district'
-    or 'zip'.
+    Clean requests data. Map to districts via spatial join of
+    Latitude/Longtitude against boundary polygons.
 
     Returns:
         DataFrame with columns: request_id (or index), district_id, date, Latitude, Longtitude
@@ -31,7 +30,7 @@ def clean_requests(granularity="district"):
     # spatial join, so there's less to join) so this compares fairly
     # against Minneapolis's shorter 311 history - see core/date_window.py.
     requests = filter_recent_years(requests, "REQUEST_DATE", epoch_ms=True)
-    boundaries = resolve_boundaries(city="stpaul", granularity=granularity)
+    boundaries = resolve_boundaries(city="stpaul")
 
     # Ensure required columns exist
     if "Latitude" not in requests.columns or "Longtitude" not in requests.columns:

@@ -11,10 +11,10 @@ import AddressSearch from '@/components/AddressSearch';
 import Legend from '@/components/Legend';
 import ScoreSelector from '@/components/ScoreSelector';
 import MatchFinder from '@/components/MatchFinder';
-import PersonalWeightsPanel from '@/components/PersonalWeightsPanel';
+import DataFreshness from '@/components/DataFreshness';
 import type { Neighborhood } from '@/types/neighborhood';
 import type { ScoreMetricKey, MatchWeights } from '@/lib/scoreMetric';
-import { DEFAULT_MATCH_WEIGHTS, hasActiveWeights } from '@/lib/scoreMetric';
+import { SCORE_METRIC_LABELS, hasActiveWeights } from '@/lib/scoreMetric';
 import {
   DEFAULT_PERSONAL_WEIGHTS,
   isEqualWeights,
@@ -22,8 +22,7 @@ import {
   persistWeights,
   readStoredWeights,
 } from '@/lib/personalWeights';
-import type { ColorMetricKey } from '@/lib/colorMetric';
-import type { MapClickMode, MapGranularity } from '@/components/NeighborhoodMap';
+import { COLOR_METRICS, type ColorMetricKey } from '@/lib/colorMetric';
 import { reverseGeocode, googleMapsSearchUrl, snapToNearestBuilding, findNearestNamedPlace, cityForDistrictId } from '@/lib/geo';
 import { POINT_LAYER_LABELS } from '@/lib/pointLayerColors';
 import { loadBudgetData, isWithinBudget } from '@/lib/budgetData';
@@ -39,7 +38,7 @@ const NeighborhoodMap = dynamic(() => import('@/components/NeighborhoodMap'), {
 // Compare mode (see the comment where it is used in the page component).
 type CompareState =
   | { phase: 'off' }
-  | { phase: 'picking' } // "Compare" pressed: the next district/ZIP picked becomes B
+  | { phase: 'picking' } // "Compare" pressed: the next district picked becomes B
   | { phase: 'comparing'; district: Neighborhood };
 const COMPARE_OFF: CompareState = { phase: 'off' };
 
@@ -51,14 +50,12 @@ export default function Home() {
   useEffect(() => {
     setInitialQuery(new URLSearchParams(window.location.search).get('q'));
   }, []);
-  const [searchMarker, setSearchMarker] = useState<{ lat: number; lon: number; label: string; isNamedPlace: boolean; address?: string } | null>(null);
+  const [searchMarker, setSearchMarker] = useState<{ lat: number; lon: number; label: string; isNamedPlace: boolean; address?: string; query?: string } | null>(null);
   const [scoreMetric, setScoreMetric] = useState<ScoreMetricKey>('health_score');
   const [colorMetric, setColorMetric] = useState<ColorMetricKey | null>(null);
   const [hoveredGrade, setHoveredGrade] = useState<LetterGrade | null>(null);
   const [pinnedGrade, setPinnedGrade] = useState<LetterGrade | null>(null);
   const highlightedGrade = hoveredGrade ?? pinnedGrade;
-  const [clickMode, setClickMode] = useState<MapClickMode>('district');
-  const [granularity, setGranularity] = useState<MapGranularity>('district');
   const [hiddenSources, setHiddenSources] = useState<Set<string>>(
     () => new Set(Object.keys(POINT_LAYER_LABELS))
   );
@@ -77,11 +74,13 @@ export default function Home() {
     sidebarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [selectedId]);
   const [matchFinderOpen, setMatchFinderOpen] = useState(false);
-  const [matchWeights, setMatchWeights] = useState<MatchWeights>({ ...DEFAULT_MATCH_WEIGHTS });
-  // Personal weights for the Overall score. Loaded after mount (hash first,
-  // then localStorage) to avoid an SSR hydration mismatch. Changes are written
-  // with replaceState inside updatePersonalWeights, not in an effect, so the
-  // initial load can never overwrite an incoming shared link with defaults.
+  // One set of component weights, edited in Find Your Match. While that panel
+  // is open they rank its matches; once closed, unequal weights keep
+  // recoloring the Overall score and re-ranking districts. Loaded after mount
+  // (hash first, then localStorage) to avoid an SSR hydration mismatch.
+  // Changes are written with replaceState inside updatePersonalWeights, not
+  // in an effect, so the initial load can never overwrite an incoming shared
+  // link with defaults.
   const [personalWeights, setPersonalWeights] = useState<MatchWeights>({ ...DEFAULT_PERSONAL_WEIGHTS });
   useEffect(() => {
     const applyFromUrl = () => {
@@ -117,11 +116,7 @@ export default function Home() {
   const [housesVisible, setHousesVisible] = useState(false);
 
   // Compare mode: once selectedDistrict is set, "Compare" arms picking a
-  // second district/ZIP (via map click or search) of the SAME type
-  // (district-vs-district or zip-vs-zip only - the two granularities are
-  // normalized in separate pools, see NeighborhoodSidebar's comparisonPool
-  // comment, so a district-vs-zip comparison wouldn't be on a shared scale).
-  // Radius/place selections can't be compared since they have no stable
+  // second district (via map click or search). Radius/place selections can't be compared since they have no stable
   // identity to diff against.
   //
   // One state value instead of two booleans-ish fields, so "picking" and
@@ -135,7 +130,6 @@ export default function Home() {
     (candidate: Neighborhood | null) => {
       if (!candidate || candidate.is_radius) return false;
       if (!selectedDistrict || selectedDistrict.is_radius) return false;
-      if (!!candidate.is_zip !== !!selectedDistrict.is_zip) return false;
       if (candidate.district_id === selectedDistrict.district_id) return false;
       setCompare({ phase: 'comparing', district: candidate });
       return true;
@@ -309,6 +303,10 @@ export default function Home() {
 
   const handleDistrictSelect = (district: Neighborhood | null) => {
     if (compareArmed && tryAddCompareDistrict(district)) return;
+    if (searchMarker) {
+      setSearchMarker(null);
+      hideAutoRevealedLayers();
+    }
     setSelectedDistrict(district);
     exitCompare();
   };
@@ -327,7 +325,7 @@ export default function Home() {
     setSelectedDistrict(district);
     exitCompare();
     setFlyToLocation({ lat, lon });
-    setSearchMarker({ lat, lon, label, isNamedPlace, address });
+    setSearchMarker({ lat, lon, label, isNamedPlace, address, query: address });
     revealNearbyLayers();
   };
 
@@ -433,6 +431,64 @@ export default function Home() {
     }
   };
 
+  // Shareable URLs. The current view lives in the query string, kept up to
+  // date with replaceState (no history entries per click):
+  //   ?d=<district id>&vs=<compare district id>  selected district (+ compare)
+  //   ?q=<address>                              a searched address
+  //   ?at=<lat>,<lon>                           a clicked spot / building
+  //   ?color=<score or metric key>              map coloring, when not Overall
+  // Weights stay in the #weights= hash (lib/personalWeights.ts). Restored once
+  // on mount; writes wait for that so an incoming link isn't wiped first.
+  const [urlRestored, setUrlRestored] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const color = params.get('color');
+    if (color && color in COLOR_METRICS) setColorMetric(color as ColorMetricKey);
+    else if (color && color in SCORE_METRIC_LABELS) setScoreMetric(color as ScoreMetricKey);
+
+    const at = params.get('at')?.split(',').map(Number);
+    const districtId = Number(params.get('d'));
+    const vsId = Number(params.get('vs'));
+    if (!params.get('q') && at && at.length === 2 && at.every(Number.isFinite)) {
+      setFlyToLocation({ lat: at[0], lon: at[1] });
+      handleMapClick(at[0], at[1]);
+    } else if (!params.get('q') && Number.isInteger(districtId) && districtId > 0) {
+      getNeighborhoodById(districtId, cityForDistrictId(districtId)).then((d) => {
+        if (!d) return;
+        setSelectedDistrict(d);
+        if (Number.isInteger(vsId) && vsId > 0 && vsId !== districtId) {
+          getNeighborhoodById(vsId, cityForDistrictId(vsId)).then((b) => {
+            if (b) setCompare({ phase: 'comparing', district: b });
+          });
+        }
+      });
+    }
+    setUrlRestored(true);
+    // Runs once on mount; handleMapClick only reads state set inside it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!urlRestored) return;
+    const url = new URL(window.location.href);
+    for (const key of ['d', 'vs', 'q', 'at', 'color']) url.searchParams.delete(key);
+    if (searchMarker) {
+      if (searchMarker.query) url.searchParams.set('q', searchMarker.query);
+      else if (searchMarker.label !== 'Loading…')
+        url.searchParams.set('at', `${searchMarker.lat.toFixed(5)},${searchMarker.lon.toFixed(5)}`);
+    } else if (selectedDistrict && !selectedDistrict.is_radius) {
+      url.searchParams.set('d', String(selectedDistrict.district_id));
+      if (compareDistrict) url.searchParams.set('vs', String(compareDistrict.district_id));
+    }
+    const color = colorMetric ?? (scoreMetric !== 'health_score' ? scoreMetric : null);
+    if (color) url.searchParams.set('color', color);
+    // Keep "at=44.97,-93.20" readable instead of %2C-encoding the comma.
+    const next = url.toString().replace(/%2C/g, ',');
+    if (next !== window.location.href) {
+      window.history.replaceState(window.history.state, '', next);
+    }
+  }, [urlRestored, searchMarker, selectedDistrict, compareDistrict, scoreMetric, colorMetric]);
+
   // Personal weights only re-score the Overall score on the default coloring.
   // A single metric in "Color districts by" or an active Find Your Match panel
   // takes precedence, and equal weights keep the published score unchanged.
@@ -441,10 +497,8 @@ export default function Home() {
     !colorMetric &&
     hasActiveWeights(personalWeights) &&
     !isEqualWeights(personalWeights);
-  const personalInactiveReason: 'metric' | 'zero' | null =
-    !hasActiveWeights(personalWeights) ? 'zero' : scoreMetric !== 'health_score' || colorMetric ? 'metric' : null;
   const mapWeights: MatchWeights | null = matchFinderOpen
-    ? (hasActiveWeights(matchWeights) ? matchWeights : null)
+    ? (hasActiveWeights(personalWeights) ? personalWeights : null)
     : (personalActive ? personalWeights : null);
 
   return (
@@ -459,14 +513,12 @@ export default function Home() {
           searchMarker={searchMarker}
           onClearSearchMarker={deselectPlace}
           onMapClick={handleMapClick}
-          clickMode={clickMode}
           scoreMetric={scoreMetric}
           colorMetric={colorMetric}
           onPlaceScoreComputed={setSelectedDistrict}
           hiddenSources={hiddenSources}
           matchWeights={mapWeights}
           excludedDistrictIds={excludedDistrictIds}
-          granularity={granularity}
           matchRegions={matchRegions}
           activeRegionId={activeRegionId}
           onSelectRegion={handleSelectRegion}
@@ -521,60 +573,6 @@ export default function Home() {
                 {optionsOpen ? 'Hide map options ▴' : 'Map options ▾'}
               </button>
               <ScoreSelector value={scoreMetric} onChange={setScoreMetric} colorMetric={colorMetric} onColorMetricChange={setColorMetric} />
-              <PersonalWeightsPanel
-                weights={personalWeights}
-                onChange={updatePersonalWeights}
-                active={personalActive}
-                inactiveReason={personalInactiveReason}
-              />
-              <div className="click-mode-toggle">
-                <div className="click-mode-toggle-row">
-                  <span className="click-mode-toggle-label">Map view:</span>
-                  <div className="click-mode-toggle-buttons">
-                    <button
-                      type="button"
-                      className={granularity === 'district' ? 'active' : ''}
-                      onClick={() => {
-                        setGranularity('district');
-                        setSelectedDistrict(null);
-                        exitCompare();
-                      }}
-                    >
-                      District
-                    </button>
-                    <button
-                      type="button"
-                      className={granularity === 'zip' ? 'active' : ''}
-                      onClick={() => {
-                        setGranularity('zip');
-                        setSelectedDistrict(null);
-                        exitCompare();
-                      }}
-                    >
-                      ZIP Code
-                    </button>
-                  </div>
-                </div>
-                <div className="click-mode-toggle-row">
-                  <span className="click-mode-toggle-label">Clicking the map selects:</span>
-                  <div className="click-mode-toggle-buttons">
-                    <button
-                      type="button"
-                      className={clickMode === 'district' ? 'active' : ''}
-                      onClick={() => setClickMode('district')}
-                    >
-                      {granularity === 'zip' ? 'ZIP Code' : 'District'}
-                    </button>
-                    <button
-                      type="button"
-                      className={clickMode === 'place' ? 'active' : ''}
-                      onClick={() => setClickMode('place')}
-                    >
-                      Place
-                    </button>
-                  </div>
-                </div>
-              </div>
             </>
           )}
           <button
@@ -588,12 +586,12 @@ export default function Home() {
               }
             }}
           >
-            {matchFinderOpen ? 'Close Find Your Match' : '🔍 Find Your Match'}
+            {matchFinderOpen ? 'Close Find Your Match' : personalActive ? '🔍 Find Your Match · your weights on' : '🔍 Find Your Match'}
           </button>
           {matchFinderOpen && (
             <MatchFinder
-              weights={matchWeights}
-              onWeightsChange={setMatchWeights}
+              weights={personalWeights}
+              onWeightsChange={updatePersonalWeights}
               maxRent={maxRent}
               onMaxRentChange={setMaxRent}
               maxHomeValue={maxHomeValue}
@@ -629,7 +627,7 @@ export default function Home() {
                   style={compareArmed ? { background: '#e6550d', color: 'white' } : undefined}
                 >
                   {compareArmed
-                    ? `Click another ${selectedDistrict.is_zip ? 'ZIP' : 'district'}…`
+                    ? 'Click another district…'
                     : 'Compare'}
                 </button>
               )}
@@ -652,10 +650,9 @@ export default function Home() {
           {/* Short labels swap in on narrow maps so the pill doesn't wrap into the legend. */}
           {([
             ['/trends', 'Trends', 'Trends'],
-            ['/home-value-model', 'Home Price Prediction', 'Home Prices'],
+            ['/home-value-model', 'Home Price Trends', 'Home Prices'],
             ['/score-drivers', 'Score Drivers', 'Drivers'],
-            ['/data-sources', 'Data Sources', 'Sources'],
-            ['/about', 'How Scores Work', 'Methods'],
+            ['/about', 'Methods & Data Sources', 'Methods'],
           ] as const).map(([href, long, short]) => (
             <Link key={href} href={href} title={long}>
               <span className="nav-long">{long}</span>
@@ -675,6 +672,9 @@ export default function Home() {
             Safety, economic profile, transportation, amenities &amp; opportunity:{' '}
             <span className="hero-callout">search any address for its 1-mile radius score.</span>
           </div>
+          <div className="hero-updated">
+            <DataFreshness inline="compact" />
+          </div>
         </div>
         {compareDistrict && selectedDistrict ? (
           <CompareSidebar
@@ -691,7 +691,6 @@ export default function Home() {
           <NeighborhoodSidebar
             district={selectedDistrict}
             onSelectDistrict={handleDistrictSelect}
-            granularity={granularity}
             scoreMetric={scoreMetric}
             colorMetric={colorMetric}
             personalWeights={personalActive ? personalWeights : null}

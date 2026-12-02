@@ -42,7 +42,7 @@ export interface ApartmentBuildingPoint {
 }
 
 // Same ray-casting approach as lib/geo.ts's pointInPolygon, extended to
-// handle MultiPolygon geometries (some district/ZIP boundaries are one) -
+// handle MultiPolygon geometries (some district boundaries are one) -
 // used to filter Data Points/trails down to the selected shape.
 function ringContains(ring: [number, number][], lon: number, lat: number): boolean {
   let inside = false;
@@ -176,8 +176,6 @@ const POINT_LAYER_FILES: { key: string; url: string }[] = [
   { key: 'lines_trails', url: '/data/lines_trails.json' },
 ];
 
-export type MapClickMode = 'district' | 'place';
-export type MapGranularity = 'district' | 'zip';
 
 interface NeighborhoodMapProps {
   onDistrictSelect: (district: Neighborhood | null) => void;
@@ -193,7 +191,6 @@ interface NeighborhoodMapProps {
   searchMarker?: { lat: number; lon: number; label: string; address?: string } | null;
   onClearSearchMarker?: () => void;
   onMapClick?: (lat: number, lon: number) => void;
-  clickMode?: MapClickMode;
   scoreMetric?: ScoreMetricKey;
   // When set (and no Find Your Match weighting is active), districts are
   // colored by this raw Census metric instead of scoreMetric.
@@ -202,7 +199,6 @@ interface NeighborhoodMapProps {
   hiddenSources?: Set<string>;
   matchWeights?: MatchWeights | null;
   excludedDistrictIds?: Set<number> | null;
-  granularity?: MapGranularity;
   matchRegions?: MatchRegion[] | null;
   activeRegionId?: string | null;
   onSelectRegion?: (region: MatchRegion) => void;
@@ -221,12 +217,12 @@ interface NeighborhoodMapProps {
 
 const MISSING_METRIC_COLOR = '#c8c8c8';
 
-// Score used for coloring/ranking a district or zip: the raw Census metric
+// Score used for coloring/ranking a district: the raw Census metric
 // when one is selected (and no Find Your Match weighting is active), else the
 // normal score. null = no data for that district under the raw metric.
 function coloringScore(
   n: Neighborhood,
-  kind: 'district' | 'zip',
+  kind: 'district',
   scoreMetric: ScoreMetricKey,
   matchWeights: MatchWeights | null,
   colorMetric: ColorMetricKey | null,
@@ -255,14 +251,12 @@ function MapContent({
   searchMarker,
   onClearSearchMarker,
   onMapClick,
-  clickMode = 'district',
   scoreMetric = 'health_score',
   colorMetric = null,
   onPlaceScoreComputed,
   hiddenSources,
   matchWeights = null,
   excludedDistrictIds = null,
-  granularity = 'district',
   matchRegions = null,
   activeRegionId = null,
   onSelectRegion,
@@ -276,22 +270,13 @@ function MapContent({
   const tractsAffordabilityRef = useRef<Record<'stpaul' | 'mpls', TractAffordabilityRow[]>>({ stpaul: [], mpls: [] });
   const onPlaceScoreComputedRef = useRef(onPlaceScoreComputed);
   onPlaceScoreComputedRef.current = onPlaceScoreComputed;
-  // Two independent normalization pools: "district" (St. Paul + Minneapolis
-  // boundaries, pooled together - see health_score.py's
-  // compute_health_scores_combined) and "zip" (every ZIP in the metro,
-  // pooled separately - compute_health_scores_zip). Each pool gets its own
-  // color-scale min/max, since they're normalized independently on the
-  // backend too. Only one pool's layers are ever attached to the map at a
-  // time, toggled by the granularity prop (see applyGranularityVisibility).
+  // District layers (St. Paul + Minneapolis, pooled together - see
+  // health_score.py's compute_health_scores_combined), colored against one
+  // shared min/max.
   const layerPoolsRef = useRef<
-    { kind: MapGranularity; entries: { layer: L.GeoJSON; neighborhoodMap: Map<number, Neighborhood> }[] }[]
+    { kind: 'district'; entries: { layer: L.GeoJSON; neighborhoodMap: Map<number, Neighborhood> }[] }[]
   >([]);
-  const granularityRef = useRef<MapGranularity>(granularity);
-  // The outer city-outline border switches shape with granularity too (the
-  // ZIP pool's outer edge isn't the same shape as the district pool's - see
-  // export_city_outline.py) - kept separate from layerPoolsRef since these
-  // aren't score-colored district/zip layers, just the perimeter overlay.
-  const outlineLayersRef = useRef<{ district: L.Layer[]; zip: L.Layer[] }>({ district: [], zip: [] });
+  const outlineLayersRef = useRef<L.Layer[]>([]);
   const searchMarkerRef = useRef<L.Marker | null>(null);
   const searchRadiusCircleRef = useRef<L.Circle | null>(null);
   const regionCircleLayerRef = useRef<L.LayerGroup | null>(null);
@@ -316,7 +301,7 @@ function MapContent({
   // visibility is tracked here and applied via incremental add/remove -
   // cheap for canvas layers since there's no DOM icon to rebuild.
   const canvasMarkersShownRef = useRef<Record<string, Set<L.CircleMarker>>>({});
-  // Shared by both point markers AND district/ZIP polygons (see below) -
+  // Shared by both point markers AND district polygons (see below) -
   // boundary polygons render as canvas rather than SVG so Leaflet isn't
   // rebuilding the entire SVG <path> DOM (every vertex) on every zoomend,
   // the main cause of visible stutter right as a zoom settles with these
@@ -330,7 +315,7 @@ function MapContent({
   // occludes the other for native click hit-testing across the ENTIRE map,
   // not just where something is actually drawn - so as soon as any Data
   // Points layer had a marker on screen, its 'markerPane' canvas silently
-  // ate every click meant for a district/ZIP polygon underneath, anywhere
+  // ate every click meant for a district polygon underneath, anywhere
   // on the map. Same class of bug already hit once with region circles vs.
   // this canvas (see 'regionPane' below) and with two independent marker
   // canvases racing each other (see the apartment-buildings effect) - the
@@ -344,10 +329,11 @@ function MapContent({
   const trailEntriesRef = useRef<{ layer: L.Layer; latlngs: L.LatLng[]; source: string }[]>([]);
   const trailGroupRef = useRef<L.LayerGroup | null>(null);
   const selectedDistrictRef = useRef<Neighborhood | null>(selectedDistrict);
+  const compareArmedRef = useRef(compareArmed);
+  compareArmedRef.current = compareArmed;
   const compareDistrictRef = useRef<Neighborhood | null>(compareDistrict);
   const searchMarkerPropRef = useRef<{ lat: number; lon: number; label: string; address?: string } | null | undefined>(searchMarker);
   const hiddenSourcesRef = useRef<Set<string>>(hiddenSources ?? new Set());
-  const clickModeRef = useRef<MapClickMode>(clickMode);
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
   // Held in a ref (like every other callback prop here) so the big map-loading
@@ -372,17 +358,10 @@ function MapContent({
   const matchWeightsRef = useRef<MatchWeights | null>(matchWeights);
   const excludedDistrictIdsRef = useRef<Set<number> | null>(excludedDistrictIds);
   const districtBoundsRef = useRef<Record<number, L.LatLngBounds>>({});
-  // Raw GeoJSON geometry per district/zip id, so Data Points (crime, trails,
-  // etc.) can be filtered down to exactly the selected boundary's shape when
-  // a district/ZIP is selected - a bounding-box or attribute-based check
-  // isn't precise/available for ZIPs (points only carry a district_id, not a
-  // zip code), which previously let points/trails outside - sometimes far
-  // outside - the selected shape show up whenever a component score was
-  // clicked (see geometryContains below).
-  const boundaryGeometryRef = useRef<{ district: Record<number, any>; zip: Record<number, any> }>({
-    district: {},
-    zip: {},
-  });
+  // Raw GeoJSON geometry per district id, so Data Points (crime, trails,
+  // etc.) can be filtered down to exactly the selected boundary's shape
+  // (see geometryContains below).
+  const boundaryGeometryRef = useRef<Record<number, any>>({});
   const [isLoading, setIsLoading] = useState(true);
 
   // Leaflet only re-measures its container on window resize. This map's width
@@ -407,22 +386,17 @@ function MapContent({
       const searchLatLng = L.latLng(sm.lat, sm.lon);
       return entry.marker.getLatLng().distanceTo(searchLatLng) <= 1609.34; // 1 mile
     }
-    // A plain district or ZIP selection narrows Data Points down to just
-    // that shape instead of showing the whole city/metro. Points don't
-    // carry a ZIP code (only a district_id), so ZIP selections need an
-    // actual point-in-polygon test against the selected ZIP's boundary
-    // rather than an attribute match; district selections use the same
-    // geometry test for precision, falling back to the cheap district_id
-    // match if the boundary geometry somehow isn't loaded yet.
+    // A district selection narrows Data Points down to just that shape,
+    // falling back to the cheap district_id match if the boundary geometry
+    // isn't loaded yet.
     const selected = selectedDistrictRef.current;
     if (selected && !selected.is_radius) {
-      const geometry = boundaryGeometryRef.current[selected.is_zip ? 'zip' : 'district'][selected.district_id];
+      const geometry = boundaryGeometryRef.current[selected.district_id];
       if (geometry) {
         const ll = entry.marker.getLatLng();
         return geometryContains(geometry, ll.lat, ll.lng);
       }
-      if (!selected.is_zip) return entry.districtId === selected.district_id;
-      return true;
+      return entry.districtId === selected.district_id;
     }
     return true;
   };
@@ -469,7 +443,7 @@ function MapContent({
 
   // Trails are radius-filtered when a place is selected (search or map
   // click), or boundary-filtered (any point of the trail within the shape)
-  // when a district/ZIP is selected; otherwise every trail is shown
+  // when a district is selected; otherwise every trail is shown
   // (subject to hiddenSources).
   const renderTrails = () => {
     const group = trailGroupRef.current;
@@ -479,7 +453,7 @@ function MapContent({
     const selected = selectedDistrictRef.current;
     const selectedGeometry =
       selected && !selected.is_radius
-        ? boundaryGeometryRef.current[selected.is_zip ? 'zip' : 'district'][selected.district_id]
+        ? boundaryGeometryRef.current[selected.district_id]
         : null;
     for (const entry of trailEntriesRef.current) {
       if (hiddenSourcesRef.current.has(entry.source)) continue;
@@ -538,37 +512,6 @@ function MapContent({
     renderTrails();
   }, [hiddenSources]);
 
-  useEffect(() => {
-    clickModeRef.current = clickMode;
-  }, [clickMode]);
-
-  // Show only the layers for the active granularity (district boundaries vs.
-  // ZIP boundaries) - both pools are built once up front (see the main load
-  // effect below) and kept off the map until selected, so switching back and
-  // forth doesn't refetch anything.
-  const applyGranularityVisibility = () => {
-    for (const pool of layerPoolsRef.current) {
-      const shouldShow = pool.kind === granularityRef.current;
-      for (const { layer } of pool.entries) {
-        const isOnMap = map.hasLayer(layer);
-        if (shouldShow && !isOnMap) layer.addTo(map);
-        else if (!shouldShow && isOnMap) map.removeLayer(layer);
-      }
-    }
-    for (const [kind, layers] of Object.entries(outlineLayersRef.current) as [MapGranularity, L.Layer[]][]) {
-      const shouldShow = kind === granularityRef.current;
-      for (const layer of layers) {
-        const isOnMap = map.hasLayer(layer);
-        if (shouldShow && !isOnMap) layer.addTo(map);
-        else if (!shouldShow && isOnMap) map.removeLayer(layer);
-      }
-    }
-  };
-
-  useEffect(() => {
-    granularityRef.current = granularity;
-    applyGranularityVisibility();
-  }, [granularity]);
 
   useEffect(() => {
     // Deferred a frame so this (re-clustering every point layer, an O(total
@@ -596,30 +539,34 @@ function MapContent({
   // falls back to firing the map's own click event rather than the polygon
   // underneath. So district selection also needs this map-level fallback,
   // using the same point-in-polygon lookup 'place' mode already relies on.
+  // One click rule instead of a District/Place mode toggle: clicking a
+  // district selects it; clicking inside the district that's already
+  // selected (or anywhere while a place pin is down) scores that exact spot.
+  // While picking a district to compare, clicks always pick districts.
+  const handleDistrictClick = (lat: number, lng: number, neighborhood: Neighborhood) => {
+    const selected = selectedDistrictRef.current;
+    const placeActive = !!searchMarkerPropRef.current;
+    const insideSelected = !!selected && !selected.is_radius && selected.district_id === neighborhood.district_id;
+    if (!compareArmedRef.current && (placeActive || insideSelected)) {
+      onMapClickRef.current?.(lat, lng);
+      return;
+    }
+    onDistrictSelectRef.current(neighborhood);
+  };
+  const handleDistrictClickRef = useRef(handleDistrictClick);
+  handleDistrictClickRef.current = handleDistrictClick;
+
   useEffect(() => {
     const onClick = (e: L.LeafletMouseEvent) => {
-      const mode = clickModeRef.current;
       // A click that landed on the existing search pin means "deselect" - the
       // marker's own handler does that. Never treat it as a request to drop a
       // new pin, even if the event still reaches the map.
       const target = e.originalEvent?.target as Node | null;
       const markerEl = searchMarkerRef.current?.getElement();
       if (target && markerEl && markerEl.contains(target)) return;
-      if (mode === 'place') {
-        onMapClickRef.current?.(e.latlng.lat, e.latlng.lng);
-        return;
-      }
-      // Only resolves against district boundaries - a click that misses
-      // every polygon's own handler (e.g. a canvas marker layer stealing the
-      // click) in ZIP granularity just falls through unhandled rather than
-      // incorrectly selecting a district while viewing the ZIP layer.
-      if (mode === 'district' && granularityRef.current === 'district') {
-        resolveNeighborhoodForPoint(e.latlng.lat, e.latlng.lng).then((neighborhood) => {
-          if (!neighborhood) return;
-          const isCurrentlySelected = selectedDistrictRef.current?.district_id === neighborhood.district_id;
-          onDistrictSelectRef.current(isCurrentlySelected ? null : neighborhood);
-        });
-      }
+      resolveNeighborhoodForPoint(e.latlng.lat, e.latlng.lng).then((neighborhood) => {
+        if (neighborhood) handleDistrictClickRef.current(e.latlng.lat, e.latlng.lng, neighborhood);
+      });
     };
     map.on('click', onClick);
     return () => {
@@ -662,7 +609,7 @@ function MapContent({
     let cancelled = false;
     const layersToClean: L.Layer[] = [];
     layerPoolsRef.current = [];
-    outlineLayersRef.current = { district: [], zip: [] };
+    outlineLayersRef.current = [];
 
     if (!polygonCanvasRendererRef.current) {
       polygonCanvasRendererRef.current = L.canvas({ padding: 0.5, pane: 'markerPane' });
@@ -671,8 +618,7 @@ function MapContent({
     const buildDistrictLayer = (
       geojson: any,
       neighborhoodMap: Map<number, Neighborhood>,
-      allScores: number[],
-      kind: 'district' | 'zip' = 'district'
+      allScores: number[]
     ) =>
       L.geoJSON(geojson, {
         style: (feature) => {
@@ -714,7 +660,7 @@ function MapContent({
 
           if (neighborhood) {
             districtBoundsRef.current[districtId] = (layer as L.Polygon).getBounds();
-            boundaryGeometryRef.current[kind][districtId] = feature?.geometry;
+            boundaryGeometryRef.current[districtId] = feature?.geometry;
 
             layer.bindTooltip(escapeHtml(neighborhood.district_name), {
               permanent: true,
@@ -724,13 +670,7 @@ function MapContent({
             });
 
             layer.on('click', (e: L.LeafletMouseEvent) => {
-              if (clickModeRef.current === 'place') {
-                onMapClickRef.current?.(e.latlng.lat, e.latlng.lng);
-                return;
-              }
-              if (clickModeRef.current !== 'district') return;
-              const isCurrentlySelected = selectedDistrictRef.current?.district_id === districtId;
-              onDistrictSelectRef.current(isCurrentlySelected ? null : neighborhood);
+              handleDistrictClickRef.current(e.latlng.lat, e.latlng.lng, neighborhood);
             });
 
             layer.on('mouseover', () => {
@@ -793,42 +733,39 @@ function MapContent({
         if (cancelled) return;
         layerPoolsRef.current.push({ kind: 'district', entries: districtPoolEntries });
 
-        // ZIP-level boundaries - a separate, finer-grained normalization
-        // pool (every ZIP in the metro scored against every other ZIP, not
-        // just districts). Optional: older builds may not have generated
-        // these files yet, so a missing/failed fetch just skips ZIP view
-        // rather than failing the whole map.
-        try {
-          const zipNeighborhoodMap = await getNeighborhoodMap('zip');
-          const zipResponse = await fetch('/data/boundaries_zip.geojson');
-          if (zipResponse.ok && !cancelled && zipNeighborhoodMap.size > 0) {
-            const zipGeojson = await zipResponse.json();
-            if (!cancelled) {
-              const zipScores = Array.from(zipNeighborhoodMap.values()).map((n) =>
-                resolveScore(n, scoreMetricRef.current, matchWeightsRef.current)
-              );
-              const zipLayer = buildDistrictLayer(zipGeojson, zipNeighborhoodMap, zipScores, 'zip');
-              layersToClean.push(zipLayer);
-              layerPoolsRef.current.push({
-                kind: 'zip',
-                entries: [{ layer: zipLayer, neighborhoodMap: zipNeighborhoodMap }],
-              });
-            }
-          }
-        } catch (err) {
-          console.error('Failed to load ZIP boundary data:', err);
+        if (cancelled) return;
+        for (const { layer } of districtPoolEntries) layer.addTo(map);
+
+        // Default view: zoomed out enough to see all of St. Paul + Minneapolis
+        // at once, centered on the pannable area (TWIN_CITIES_BOUNDS below).
+        // Framed right as the districts are added (not after the outline
+        // fetches below) so their labels don't jump after they first appear.
+        // animate: false - this runs right as the map first becomes
+        // interactive (isLoading clears right after). Left animated, a user
+        // who scrolls/zooms in that instant interrupts the in-flight pan/zoom
+        // transition, which Leaflet doesn't handle cleanly (tiles render at
+        // the wrong offset/zoom for a moment).
+        // Guarded: only ever frames the default view once per mounted map. If
+        // this effect is re-run for any reason, re-framing here would yank the
+        // user back out to the initial zoomed-out extent.
+        if (!didFitInitialViewRef.current) {
+          didFitInitialViewRef.current = true;
+          // On desktop, shift the frame right of the left-hand control panels
+          // so western Minneapolis isn't hidden under them.
+          const left = map.getContainer().clientWidth > 768 ? 340 : 10;
+          map.fitBounds(TWIN_CITIES_BOUNDS, { paddingTopLeft: [left, 10], paddingBottomRight: [10, 10], animate: false });
+        }
+        // A district restored from a shared link (?d=) can be selected before
+        // its bounds exist, so the selection effect couldn't zoom to it yet.
+        const pending = selectedDistrictRef.current;
+        if (pending && !pending.is_radius && districtBoundsRef.current[pending.district_id]) {
+          map.fitBounds(districtBoundsRef.current[pending.district_id], { padding: [80, 80], animate: false });
         }
 
-        if (cancelled) return;
-        applyGranularityVisibility();
 
-        // Light outer border around the current granularity's coverage area
-        // (dissolved district or ZIP boundaries at build time - see
-        // pipeline/exports/export_city_outline.py) so the two cities (or the
-        // ZIP pool's own edge, which isn't the same shape) read as distinct
-        // areas at a glance. Only the pool matching the active granularity
-        // is actually attached to the map (see applyGranularityVisibility);
-        // both are built up front so switching is instant.
+        // Light outer border around each city (dissolved district boundaries
+        // at build time - see pipeline/exports/export_city_outline.py) so the
+        // two cities read as distinct areas at a glance.
         try {
           const outlineStyle = {
             color: '#555',
@@ -845,23 +782,13 @@ function MapContent({
             const geojson = await response.json();
             if (cancelled) break;
             const outlineLayer = L.geoJSON(geojson, { style: outlineStyle });
-            outlineLayersRef.current.district.push(outlineLayer);
+            outlineLayersRef.current.push(outlineLayer);
             layersToClean.push(outlineLayer);
           }
 
-          const zipOutlineResponse = await fetch('/data/city_outline_zip.geojson');
-          if (zipOutlineResponse.ok && !cancelled) {
-            const zipOutlineGeojson = await zipOutlineResponse.json();
-            if (!cancelled) {
-              const zipOutlineLayer = L.geoJSON(zipOutlineGeojson, { style: outlineStyle });
-              outlineLayersRef.current.zip.push(zipOutlineLayer);
-              layersToClean.push(zipOutlineLayer);
-            }
-          }
-
-          applyGranularityVisibility();
-          for (const layers of Object.values(outlineLayersRef.current)) {
-            for (const layer of layers) (layer as L.GeoJSON).bringToFront();
+          for (const layer of outlineLayersRef.current) {
+            layer.addTo(map);
+            (layer as L.GeoJSON).bringToFront();
           }
 
           // The St. Paul/Minneapolis shared border specifically - a thin
@@ -915,24 +842,6 @@ function MapContent({
             }
           }
         })();
-
-        // Default view: zoomed out enough to see all of St. Paul + Minneapolis
-        // at once, centered on the pannable area (TWIN_CITIES_BOUNDS below).
-        // animate: false - this runs right as the map first becomes
-        // interactive (isLoading clears right after). Left animated, a user
-        // who scrolls/zooms in that instant interrupts the in-flight pan/zoom
-        // transition, which Leaflet doesn't handle cleanly (tiles render at
-        // the wrong offset/zoom for a moment).
-        // Guarded: only ever frames the default view once per mounted map. If
-        // this effect is re-run for any reason, re-framing here would yank the
-        // user back out to the initial zoomed-out extent.
-        if (!didFitInitialViewRef.current) {
-          didFitInitialViewRef.current = true;
-          // On desktop, shift the frame right of the left-hand control panels
-          // so western Minneapolis isn't hidden under them.
-          const left = map.getContainer().clientWidth > 768 ? 340 : 10;
-          map.fitBounds(TWIN_CITIES_BOUNDS, { paddingTopLeft: [left, 10], paddingBottomRight: [10, 10], animate: false });
-        }
 
         // The map itself (boundaries, districts, outlines) is fully usable at
         // this point - clear the spinner here instead of waiting on the much
@@ -1158,10 +1067,8 @@ function MapContent({
     }
   }, [flyToLocation, map]);
 
-  // Recolor district/zip fills when the selected score metric changes,
-  // without refetching/rebuilding the whole map. Each pool (district vs.
-  // zip) gets its own min/max, matching how each is normalized separately
-  // on the backend.
+  // Recolor district fills when the selected score metric changes,
+  // without refetching/rebuilding the whole map.
   useEffect(() => {
     for (const pool of layerPoolsRef.current) {
       const poolNeighborhoods = pool.entries.flatMap((e) => Array.from(e.neighborhoodMap.values()));
@@ -1605,14 +1512,12 @@ export default function NeighborhoodMap({
   searchMarker,
   onClearSearchMarker,
   onMapClick,
-  clickMode,
   scoreMetric,
   colorMetric,
   onPlaceScoreComputed,
   hiddenSources,
   matchWeights,
   excludedDistrictIds,
-  granularity,
   matchRegions,
   activeRegionId,
   onSelectRegion,
@@ -1641,14 +1546,12 @@ export default function NeighborhoodMap({
         searchMarker={searchMarker}
         onClearSearchMarker={onClearSearchMarker}
         onMapClick={onMapClick}
-        clickMode={clickMode}
         scoreMetric={scoreMetric}
         colorMetric={colorMetric}
         onPlaceScoreComputed={onPlaceScoreComputed}
         hiddenSources={hiddenSources}
         matchWeights={matchWeights}
         excludedDistrictIds={excludedDistrictIds}
-        granularity={granularity}
         matchRegions={matchRegions}
         activeRegionId={activeRegionId}
         onSelectRegion={onSelectRegion}

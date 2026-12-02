@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 const STALE_AFTER_DAYS = 45;
 
 // `inline` renders "Data updated <date>" text; otherwise renders only a banner when stale.
-export default function DataFreshness({ inline = false }: { inline?: boolean }) {
+export default function DataFreshness({ inline = false }: { inline?: boolean | 'compact' }) {
   const [updated, setUpdated] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -18,6 +18,7 @@ export default function DataFreshness({ inline = false }: { inline?: boolean }) 
 
   if (!updated) return null;
   const label = updated.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  if (inline === 'compact') return <span>Data updated {label}</span>;
   if (inline) return <p style={{ fontSize: '0.9em', opacity: 0.8 }}>Data updated {label}.</p>;
 
   const ageDays = (Date.now() - updated.getTime()) / 86_400_000;

@@ -50,16 +50,16 @@ def _fetch_segments():
     return features
 
 
-def clean_traffic(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_traffic(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch current AADT road segments and compute vehicle-km traveled
-    (AADT x length) within each district or zip via line-polygon
-    intersection. city: 'stpaul' or 'mpls'. granularity: 'district' or 'zip'.
+    (AADT x length) within each district via line-polygon
+    intersection. city: 'stpaul' or 'mpls'.
 
     Returns:
         DataFrame with columns: segment_id, district_id, value (vehicle-km/day)
     """
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
 
     boundary_map = {}
     for feature in boundaries["features"]:

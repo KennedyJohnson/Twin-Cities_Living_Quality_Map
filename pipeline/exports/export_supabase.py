@@ -1,8 +1,8 @@
-"""Append this refresh's district + ZIP scores to Supabase score history.
+"""Append this refresh's district scores to Supabase score history.
 
 Reads the already-written web/public/data exports (so it must run after
 build.py and export_all.py) and inserts one refresh_runs row plus one
-area_snapshots row per district/ZIP. Schema:
+area_snapshots row per district. Schema:
 supabase/migrations/20260923000000_score_history.sql.
 
 Needs SUPABASE_URL and SUPABASE_SECRET_KEY (pipeline/.env locally, repo
@@ -27,7 +27,6 @@ WEB_DATA_DIR = PIPELINE_DIR.parent / "web" / "public" / "data"
 SOURCES = [
     ("district", "stpaul", "neighborhoods.json", "affordability_stpaul.json"),
     ("district", "mpls", "neighborhoods_mpls.json", "affordability_mpls.json"),
-    ("zip", None, "neighborhoods_zip.json", "affordability_zip.json"),
 ]
 
 
@@ -118,7 +117,10 @@ def _health_check(rows, prev_rows):
     if not prev_rows:
         return []
     warnings = []
-    prev = {(r["area_type"], r["area_id"]): r for r in prev_rows}
+    # Only compare area types this refresh still exports - ZIP snapshots
+    # stopped on 2026-12-02 and older runs' ZIP rows aren't "missing".
+    exported_types = {area_type for area_type, *_ in SOURCES}
+    prev = {(r["area_type"], r["area_id"]): r for r in prev_rows if r["area_type"] in exported_types}
     cur_keys = {(r["area_type"], r["area_id"]) for r in rows}
     for key in prev.keys() - cur_keys:
         warnings.append(f"{key[0]} {key[1]} missing from this refresh")

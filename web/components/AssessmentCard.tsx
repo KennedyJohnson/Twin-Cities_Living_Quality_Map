@@ -49,7 +49,7 @@ function streetAddress(display: string): string | null {
 
 export default function AssessmentCard({ district }: { district: Neighborhood }) {
   const cityId = district.is_radius ? district.containing_district_id : district.district_id;
-  const isMpls = !district.is_zip && cityId != null && cityForDistrictId(cityId) === 'mpls';
+  const isMpls = cityId != null && cityForDistrictId(cityId) === 'mpls';
   const [data, setData] = useState<Awaited<ReturnType<typeof loadData>>>(null);
 
   useEffect(() => {

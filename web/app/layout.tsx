@@ -1,7 +1,12 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter, Fraunces } from 'next/font/google';
 import './globals.css';
+import Script from 'next/script';
 import DataFreshness from '@/components/DataFreshness';
+
+// Cloudflare Web Analytics (cookieless). Off unless the token is set at build
+// time - create the site in the Cloudflare dashboard > Web Analytics.
+const CF_BEACON_TOKEN = process.env.NEXT_PUBLIC_CF_BEACON_TOKEN;
 
 const inter = Inter({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 const fraunces = Fraunces({ subsets: ['latin'], variable: '--font-serif', display: 'swap' });
@@ -26,6 +31,13 @@ export default function RootLayout({
       <body>
         <DataFreshness />
         {children}
+        {CF_BEACON_TOKEN && (
+          <Script
+            src="https://static.cloudflareinsights.com/beacon.min.js"
+            strategy="afterInteractive"
+            data-cf-beacon={JSON.stringify({ token: CF_BEACON_TOKEN })}
+          />
+        )}
       </body>
     </html>
   );

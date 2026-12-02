@@ -223,11 +223,11 @@ def clean_housing_price_tracts(city="stpaul", year=ACS_YEAR):
     ] + INFO_FIELDS]
 
 
-def clean_housing_price(city="stpaul", year=ACS_YEAR, granularity="district"):
+def clean_housing_price(city="stpaul", year=ACS_YEAR):
     """
     Fetch ACS median home value / gross rent per tract and aggregate to
-    district or zip level (population-weighted mean) via tract-centroid
-    spatial join. granularity: 'district' or 'zip'.
+    district level (population-weighted mean) via tract-centroid
+    spatial join.
 
     Note on tract vintage: TIGERweb's "current" tract boundaries are 2020
     Census vintage. ACS years >= 2020 match that vintage; earlier years use
@@ -239,7 +239,7 @@ def clean_housing_price(city="stpaul", year=ACS_YEAR, granularity="district"):
     """
     tracts = clean_housing_price_tracts(city=city, year=year)
 
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
     boundary_map = {}
     for feature in boundaries["features"]:
         district_id = feature["properties"]["district_id"]

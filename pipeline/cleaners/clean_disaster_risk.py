@@ -70,12 +70,12 @@ def _fetch_nri_tracts(county_name):
     return pd.DataFrame(records)
 
 
-def clean_disaster_risk(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_disaster_risk(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch FEMA NRI composite risk score per tract, convert to a
-    population-weighted at-risk count, and join to districts or zips via
+    population-weighted at-risk count, and join to districts via
     tract centroid point-in-polygon. city: 'stpaul' or 'mpls'.
-    granularity: 'district' or 'zip'.
+   
 
     Returns:
         DataFrame with columns: geoid, district_id, value (population x
@@ -98,7 +98,7 @@ def clean_disaster_risk(fallback_behavior="exclude_from_scoring_if_geography_fai
 
     tracts["risk_weighted_count"] = tracts["risk_score"] * tracts["population"] / 100
 
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
     boundary_map = {}
     for feature in boundaries["features"]:
         district_id = feature["properties"]["district_id"]

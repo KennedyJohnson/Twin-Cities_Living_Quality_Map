@@ -68,12 +68,12 @@ def _fetch_places_tracts(county_name, measure_id):
     return pd.DataFrame(records)
 
 
-def clean_health(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_health(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch CDC PLACES obesity + diabetes prevalence per tract, convert each
-    to an estimated affected-resident count, and join to districts or zips
+    to an estimated affected-resident count, and join to districts
     via tract centroid point-in-polygon. city: 'stpaul' or 'mpls'.
-    granularity: 'district' or 'zip'.
+   
 
     Returns:
         DataFrame with columns: geoid, district_id, value (estimated
@@ -97,7 +97,7 @@ def clean_health(fallback_behavior="exclude_from_scoring_if_geography_fails", ci
 
     combined["affected_count"] = combined["prevalence_pct"] / 100 * combined["population"]
 
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
     boundary_map = {}
     for feature in boundaries["features"]:
         district_id = feature["properties"]["district_id"]

@@ -9,9 +9,9 @@ import json
 import shutil
 import pandas as pd
 from pathlib import Path
-from core.aggregate import aggregate_all_combined, aggregate_all_zip
-from core.health_score import compute_health_scores_combined, compute_health_scores_zip
-from core.load import load_population, load_boundaries, load_zip_population, load_zip_boundaries
+from core.aggregate import aggregate_all_combined
+from core.health_score import compute_health_scores_combined
+from core.load import load_population, load_boundaries
 from core.radius_score import RadiusScoringContext
 from cleaners.clean_apartment_buildings import clean_apartment_buildings
 from exports.export_place_index import export_place_index
@@ -221,77 +221,6 @@ def build_apartment_buildings(city):
     print()
 
 
-def build_zip(aggregated_zip, health_scores_zip):
-    """Build orchestration for the zip-level layer: every ZIP in the metro
-    scored and normalized in ONE pool (not per city), for finer-than-
-    district geographic comparison. Writes neighborhoods_zip.json and
-    boundaries_zip.geojson."""
-    print("=" * 70)
-    print("TWIN CITIES LIVING QUALITY MAP - ZIP-LEVEL BUILD PIPELINE")
-    print("=" * 70)
-    print()
-
-    print("STEP 1: Loading zip population and boundaries...")
-    print("-" * 70)
-    population = load_zip_population()
-    boundaries = load_zip_boundaries()
-    print(f"[OK] Loaded {len(population)} zips, {len(boundaries['features'])} boundaries")
-    print()
-
-    print("STEP 2: Building neighborhoods_zip.json...")
-    print("-" * 70)
-    neighborhoods_data = []
-    for _, pop_row in population.iterrows():
-        zip_id = int(pop_row["district_id"])
-        metrics = {}
-        for source_id, source_data in aggregated_zip.items():
-            source_metrics = source_data["metrics"].get(zip_id, {})
-            if source_metrics:
-                metrics[source_data["metric_name"]] = source_metrics
-
-        scores = health_scores_zip.get(zip_id, {})
-        neighborhoods_data.append({
-            "district_id": zip_id,
-            "district_name": pop_row["district_name"],
-            "population": int(pop_row["population"]),
-            "metrics": metrics,
-            "indices": scores.get("indices", {}),
-            "health_score": scores.get("health_score", None)
-        })
-
-    neighborhoods_json = {
-        "neighborhoods": neighborhoods_data,
-        "metadata": {
-            "total_districts": len(neighborhoods_data),
-            "data_generated": pd.Timestamp.now().isoformat(),
-            "note": "Zip-level snapshot: every ZIP in the metro normalized in one pool against every other ZIP, finer-grained than the district-level map"
-        }
-    }
-    WEB_DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(WEB_DATA_DIR / "neighborhoods_zip.json", "w") as f:
-        json.dump(neighborhoods_json, f, separators=(",", ":"))
-    print(f"[OK] Written {WEB_DATA_DIR / 'neighborhoods_zip.json'}")
-    print()
-
-    print("STEP 3: Preparing boundaries_zip.geojson...")
-    print("-" * 70)
-    for feature in boundaries["features"]:
-        feature["id"] = feature["properties"]["district_id"]
-    with open(WEB_DATA_DIR / "boundaries_zip.geojson", "w") as f:
-        json.dump(boundaries, f, separators=(",", ":"))
-    print(f"[OK] Written {WEB_DATA_DIR / 'boundaries_zip.geojson'}")
-    print()
-
-    scores_list = [n["health_score"] for n in neighborhoods_data if n["health_score"] is not None]
-    if scores_list:
-        print(f"  Zip health scores range: {min(scores_list)} - {max(scores_list)} (expected: 0-100)")
-    print()
-    print("=" * 70)
-    print("ZIP-LEVEL BUILD COMPLETE")
-    print("=" * 70)
-    print()
-
-
 if __name__ == "__main__":
     print("Aggregating both cities together for one pooled normalization...")
     print("-" * 70)
@@ -324,15 +253,6 @@ if __name__ == "__main__":
     # The sidebar's property-assessment card rolls the companion assessment
     # site's per-neighborhood stats up into communities with this crosswalk.
     shutil.copy(REPO_DIR / "pipeline" / "config" / "mpls_neighborhood_to_community.json", WEB_DATA_DIR)
-
-    print("Aggregating all ZIPs in the metro into one pooled normalization...")
-    print("-" * 70)
-    aggregated_zip = aggregate_all_zip()
-    print()
-    health_scores_zip = compute_health_scores_zip(aggregated_zip)
-    print(f"[OK] Computed scores for {len(health_scores_zip)} zips (metro-wide pooled)")
-    print()
-    build_zip(aggregated_zip, health_scores_zip)
 
     print("Next steps:")
     print(f"1. Review neighborhoods*.json and boundaries*.geojson in {WEB_DATA_DIR}")

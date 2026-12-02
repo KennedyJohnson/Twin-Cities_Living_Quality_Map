@@ -35,18 +35,18 @@ def _fetch_nodes():
     return query_osm(node_matcher=_is_healthcare, way_matcher=_is_healthcare, relation_matcher=_is_healthcare, cache_key="healthcare")
 
 
-def clean_healthcare(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_healthcare(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch healthcare facility data from Overpass API and count them within
-    each district or zip (point-in-polygon). city: 'stpaul' or 'mpls'.
-    granularity: 'district' or 'zip'.
+    each district (point-in-polygon). city: 'stpaul' or 'mpls'.
+   
 
     Returns:
         DataFrame with columns: node_id, district_id, kind
         (one row per facility found inside a zone; aggregate_by_source()
         counts rows per district_id since there is no "value" column)
     """
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
 
     boundary_map = {}
     for feature in boundaries["features"]:

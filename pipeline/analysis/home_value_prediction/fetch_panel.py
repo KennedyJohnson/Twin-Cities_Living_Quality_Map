@@ -47,7 +47,7 @@ def build_panel():
         for year in YEARS:
             print(f"Fetching {city} {year}...")
             try:
-                df = clean_housing_price(city=city, year=year, granularity="district")
+                df = clean_housing_price(city=city, year=year)
             except Exception as e:
                 print(f"  [WARNING] {city} {year} failed ({e}); skipping")
                 continue

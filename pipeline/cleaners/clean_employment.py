@@ -51,13 +51,12 @@ def _fetch_unemployment_tracts(county_fips, year=ACS_YEAR):
     return df[["geoid", "unemployed"]]
 
 
-def clean_employment(city="stpaul", year=ACS_YEAR, granularity="district"):
+def clean_employment(city="stpaul", year=ACS_YEAR):
     """
-    Fetch unemployed-person counts per tract and assign to districts or
-    zips via tract-centroid point-in-polygon, matching the
+    Fetch unemployed-person counts per tract and assign to districts
+    via tract-centroid point-in-polygon, matching the
     aggregate_by_source count-based pattern (one row per tract/zone,
-    summed and divided by population downstream). granularity: 'district'
-    or 'zip'.
+    summed and divided by population downstream).
 
     Returns:
         DataFrame with columns: geoid, district_id, value (unemployed count)
@@ -67,7 +66,7 @@ def clean_employment(city="stpaul", year=ACS_YEAR, granularity="district"):
     centroids = _fetch_tract_centroids(county_fips)
     tracts = acs.merge(centroids, on="geoid", how="inner")
 
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
     boundary_map = {}
     for feature in boundaries["features"]:
         district_id = feature["properties"]["district_id"]

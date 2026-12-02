@@ -47,7 +47,7 @@ def zscore_logistic_normalize(values):
     """
     values = np.array(values, dtype=float)
     # A single NaN here poisons mean/std for the WHOLE array, silently
-    # turning every district/zip's normalized value NaN for this metric (and
+    # turning every district's normalized value NaN for this metric (and
     # from there, the component index and overall health_score) - this has
     # happened in practice from an upstream per-capita rate dividing by a
     # missing/zero population. Fail loudly here instead of writing NaN into
@@ -214,24 +214,6 @@ def _affordability_index_from_df(df):
 
     return affordability_index
 
-def compute_affordability_index_zip():
-    """
-    Same as compute_affordability_index, but computed per ZIP and pooled
-    into ONE normalization across every zip in the metro (not per city) -
-    see compute_health_scores_zip. A zip is joined against each city's own
-    county tracts separately (Ramsey for St. Paul, Hennepin for
-    Minneapolis), so a boundary zip spanning both counties gets a row from
-    each; those are averaged together rather than one overwriting the other.
-    """
-    from cleaners.clean_housing_price import clean_housing_price
-
-    stpaul_df = clean_housing_price(city="stpaul", granularity="zip")
-    mpls_df = clean_housing_price(city="mpls", granularity="zip")
-    df = pd.concat([stpaul_df, mpls_df], ignore_index=True)
-    df = df.groupby("district_id", as_index=False).mean(numeric_only=True)
-    return _affordability_index_from_df(df)
-
-
 def compute_broadband_index(city="stpaul"):
     """
     Compute a broadband/internet-access index per district from Census ACS
@@ -272,17 +254,6 @@ def _broadband_index_from_df(df):
         int(df["district_id"].iloc[i]): norm_by_idx[i]
         for i in valid_idx
     }
-
-
-def compute_broadband_index_zip():
-    """Same as compute_broadband_index, but pooled across every zip in the metro."""
-    from cleaners.clean_housing_price import clean_housing_price
-
-    stpaul_df = clean_housing_price(city="stpaul", granularity="zip")
-    mpls_df = clean_housing_price(city="mpls", granularity="zip")
-    df = pd.concat([stpaul_df, mpls_df], ignore_index=True)
-    df = df.groupby("district_id", as_index=False).mean(numeric_only=True)
-    return _broadband_index_from_df(df)
 
 
 def _commute_index_from_df(df):
@@ -327,18 +298,6 @@ def compute_commute_index_combined():
     return _commute_index_from_df(df)
 
 
-def compute_commute_index_zip():
-    """Pooled across every zip in the metro."""
-    from cleaners.clean_housing_price import clean_housing_price
-    df = pd.concat(
-        [clean_housing_price(city="stpaul", granularity="zip"),
-         clean_housing_price(city="mpls", granularity="zip")],
-        ignore_index=True,
-    )
-    df = df.groupby("district_id", as_index=False).mean(numeric_only=True)
-    return _commute_index_from_df(df)
-
-
 def _education_index_from_df(df):
     """Educational-attainment index (0-100): normalized share of adults 25+ with a bachelor's degree or higher."""
     if df.empty or "bachelors_rate" not in df:
@@ -363,18 +322,6 @@ def compute_education_index_combined():
         [clean_housing_price(city="stpaul"), clean_housing_price(city="mpls")],
         ignore_index=True,
     )
-    return _education_index_from_df(df)
-
-
-def compute_education_index_zip():
-    """Pooled across every zip in the metro."""
-    from cleaners.clean_housing_price import clean_housing_price
-    df = pd.concat(
-        [clean_housing_price(city="stpaul", granularity="zip"),
-         clean_housing_price(city="mpls", granularity="zip")],
-        ignore_index=True,
-    )
-    df = df.groupby("district_id", as_index=False).mean(numeric_only=True)
     return _education_index_from_df(df)
 
 
@@ -489,63 +436,6 @@ def compute_health_scores_combined(aggregated_metrics_combined):
 
     try:
         education_index = compute_education_index_combined()
-    except Exception as e:
-        print(f"  [WARNING] Education index unavailable ({e}); Opportunity will exclude it")
-        education_index = {}
-
-    return _assemble_health_scores(
-        safety_index, opportunity_index, qol_index, transportation_index,
-        affordability_index, walk_score_index, broadband_index, commute_index, education_index
-    )
-
-
-def compute_health_scores_zip(aggregated_metrics_zip):
-    """
-    Compute health scores for every ZIP code in the metro, pooled into ONE
-    normalization - mirrors compute_health_scores_combined() but at zip
-    granularity, giving finer-than-district geographic comparison where
-    every zip is scored directly against every other zip in both cities,
-    not just the zips within its own city.
-
-    Args:
-        aggregated_metrics_zip: from aggregate.aggregate_all_zip()
-
-    Returns:
-        dict: {zip_id: {indices: {...}, health_score: W}}
-    """
-    sources_config = load_sources(city="stpaul")["sources"]
-
-    safety_index = compute_component_index(aggregated_metrics_zip, "safety", sources_config)
-    opportunity_index = compute_component_index(aggregated_metrics_zip, "opportunity", sources_config)
-    qol_index = compute_component_index(aggregated_metrics_zip, "amenities", sources_config)
-    transportation_index = compute_component_index(aggregated_metrics_zip, "transportation", sources_config)
-    try:
-        affordability_index = compute_affordability_index_zip()
-    except Exception as e:
-        print(f"  [WARNING] Affordability index unavailable ({e}); excluding from health score")
-        affordability_index = {}
-
-    try:
-        from core.walk_score import compute_walk_score_zip
-        walk_score_index = compute_walk_score_zip()
-    except Exception as e:
-        print(f"  [WARNING] Walk score unavailable ({e}); Transportation will exclude it")
-        walk_score_index = {}
-
-    try:
-        broadband_index = compute_broadband_index_zip()
-    except Exception as e:
-        print(f"  [WARNING] Broadband index unavailable ({e}); Amenities will exclude it")
-        broadband_index = {}
-
-    try:
-        commute_index = compute_commute_index_zip()
-    except Exception as e:
-        print(f"  [WARNING] Commute index unavailable ({e}); Transportation will exclude it")
-        commute_index = {}
-
-    try:
-        education_index = compute_education_index_zip()
     except Exception as e:
         print(f"  [WARNING] Education index unavailable ({e}); Opportunity will exclude it")
         education_index = {}

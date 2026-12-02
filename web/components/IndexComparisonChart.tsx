@@ -12,13 +12,7 @@ interface IndexComparisonChartProps {
   onSelectIndex?: (key: IndexKey) => void;
 }
 
-// 'zip' pools all 43 metro ZIPs into one normalization (see
-// compute_health_scores_zip), so a ZIP selection compares against every
-// other ZIP rather than one city's districts. ZIP codes are 5-digit numbers
-// which also satisfy the >= 100 check a Minneapolis district id uses, so
-// is_zip (stamped in loadNeighborhoodData.ts) has to be checked first.
-function cityForDistrict(district: Neighborhood): 'stpaul' | 'mpls' | 'zip' {
-  if (district.is_zip) return 'zip';
+function cityForDistrict(district: Neighborhood): 'stpaul' | 'mpls' {
   return district.district_id >= 100 ? 'mpls' : 'stpaul';
 }
 
@@ -99,8 +93,6 @@ export default function IndexComparisonChart({ district, onSelectIndex }: IndexC
       <div style={{ fontSize: '13px', fontWeight: '600', marginBottom: '10px', color: '#666' }}>
         {district.is_radius
           ? 'This Location vs. District Average'
-          : district.is_zip
-          ? 'This ZIP vs. Other ZIPs'
           : 'This District vs. Other Districts'}
       </div>
       <ResponsiveContainer width="100%" height={220}>
@@ -134,7 +126,7 @@ export default function IndexComparisonChart({ district, onSelectIndex }: IndexC
           <RechartsLegend wrapperStyle={{ fontSize: '10px' }} />
           <Bar
             dataKey="thisDistrict"
-            name={district.is_radius ? 'This location' : district.is_zip ? 'This ZIP' : 'This district'}
+            name={district.is_radius ? 'This location' : 'This district'}
             fill="#1f5f7a"
             radius={[0, 3, 3, 0]}
             isAnimationActive={false}

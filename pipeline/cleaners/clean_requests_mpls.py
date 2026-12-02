@@ -150,16 +150,15 @@ def _fetch_all_features(out_fields="CASEID,TYPENAME,OPENEDDATETIME,XCOORD,YCOORD
     return records
 
 
-def clean_requests_mpls(granularity="district"):
+def clean_requests_mpls():
     """
     Fetch Minneapolis 311 service request data and assign district_id via
-    spatial join against Minneapolis Community boundaries (or zip
-    boundaries when granularity="zip").
+    spatial join against Minneapolis Community boundaries.
 
     Returns:
         DataFrame with columns: district_id, case_id, request_type, opened_date
     """
-    boundaries = resolve_boundaries(city="mpls", granularity=granularity)
+    boundaries = resolve_boundaries(city="mpls")
 
     features = _fetch_all_features()
     svc = pd.DataFrame(features)

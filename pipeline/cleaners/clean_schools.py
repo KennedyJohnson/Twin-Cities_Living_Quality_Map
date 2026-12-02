@@ -35,18 +35,18 @@ def _fetch_nodes():
     this used to make, which was slow/flaky on the public instance."""
     return query_osm(node_matcher=_is_school_node, way_matcher=_is_school_way, relation_matcher=_is_school_way, cache_key="schools")
 
-def clean_schools(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_schools(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch school/college/university data from Overpass API and count
-    them within each district or zip (point-in-polygon). city: 'stpaul'
-    or 'mpls'. granularity: 'district' or 'zip'.
+    them within each district (point-in-polygon). city: 'stpaul'
+    or 'mpls'.
 
     Returns:
         DataFrame with columns: node_id, district_id, kind
         (one row per school found inside a zone; aggregate_by_source()
         counts rows per district_id since there is no "value" column)
     """
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
 
     boundary_map = {}
     for feature in boundaries["features"]:

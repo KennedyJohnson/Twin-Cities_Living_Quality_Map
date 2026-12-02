@@ -8,8 +8,8 @@ import {
   hasActiveWeights,
   MatchComponent,
   MatchWeights,
-  DEFAULT_MATCH_WEIGHTS,
 } from '@/lib/scoreMetric';
+import { DEFAULT_PERSONAL_WEIGHTS, PERSONAL_WEIGHT_MAX, PERSONAL_WEIGHT_MIN, isEqualWeights } from '@/lib/personalWeights';
 import type { Neighborhood } from '@/types/neighborhood';
 import { cityForDistrictId } from '@/lib/geo';
 import {
@@ -26,7 +26,7 @@ import { WorkAddressInput } from '@/components/AreaGuide';
 import type { HomeType, ListingPrefs } from '@/lib/listingLinks';
 
 const COMPONENT_LABELS: Record<MatchComponent, string> = {
-  safety: 'Safety',
+  safety: 'Safety & Health',
   opportunity: 'Opportunity',
   amenities: 'Amenities & Services',
   transportation: 'Transportation',
@@ -50,25 +50,6 @@ function toggle<T>(list: T[] | undefined, value: T): T[] {
 
 const COMPONENT_ORDER: MatchComponent[] = ['safety', 'opportunity', 'amenities', 'transportation', 'affordability'];
 
-const IMPORTANCE_LEVELS: { value: number; label: string }[] = [
-  { value: 0, label: 'Not important' },
-  { value: 33, label: 'Somewhat' },
-  { value: 67, label: 'Important' },
-  { value: 100, label: 'Very important' },
-];
-
-function closestLevelIndex(value: number): number {
-  let closest = 0;
-  let closestDist = Infinity;
-  IMPORTANCE_LEVELS.forEach((level, i) => {
-    const dist = Math.abs(level.value - value);
-    if (dist < closestDist) {
-      closestDist = dist;
-      closest = i;
-    }
-  });
-  return closest;
-}
 
 // Raw shape of web/public/data/apartment_buildings_{city}.json, written by
 // pipeline/build.py's build_apartment_buildings() using the same 1-mile
@@ -333,41 +314,37 @@ export default function MatchFinder({
 
       <div className="match-finder-section">
         <div className="match-finder-section-title">How much does each matter?</div>
+        <div className="match-finder-hint">
+          These weights also recolor the map and re-rank districts on the Overall score after you close this panel. Your
+          weights are saved in the link, so you can share them.
+        </div>
         {COMPONENT_ORDER.map((component) => {
-          const activeIndex = closestLevelIndex(weights[component]);
+          const id = `match-weight-${component}`;
           return (
             <div key={component} className="match-finder-slider-row">
               <div className="match-finder-slider-row-header">
-                <label>{COMPONENT_LABELS[component]}</label>
-                <span className="match-finder-slider-value">
-                  {IMPORTANCE_LEVELS[activeIndex].label}
-                </span>
+                <label htmlFor={id}>{COMPONENT_LABELS[component]}</label>
+                <span className="match-finder-slider-value">{weights[component]}</span>
               </div>
-              <div className="match-finder-slider-track">
-                <input
-                  type="range"
-                  min={0}
-                  max={IMPORTANCE_LEVELS.length - 1}
-                  step={1}
-                  value={activeIndex}
-                  onChange={(e) =>
-                    onWeightsChange({ ...weights, [component]: IMPORTANCE_LEVELS[Number(e.target.value)].value })
-                  }
-                  className="match-finder-importance-slider"
-                />
-                <div className="match-finder-slider-notches" aria-hidden="true">
-                  {IMPORTANCE_LEVELS.map((level) => (
-                    <span key={level.label} className="match-finder-slider-notch" />
-                  ))}
-                </div>
-              </div>
+              <input
+                id={id}
+                type="range"
+                aria-label={`${COMPONENT_LABELS[component]} weight`}
+                min={PERSONAL_WEIGHT_MIN}
+                max={PERSONAL_WEIGHT_MAX}
+                step={1}
+                value={weights[component]}
+                onChange={(e) => onWeightsChange({ ...weights, [component]: Number(e.target.value) })}
+                className="match-finder-importance-slider"
+              />
             </div>
           );
         })}
         <button
           type="button"
           className="match-finder-reset"
-          onClick={() => onWeightsChange({ ...DEFAULT_MATCH_WEIGHTS })}
+          disabled={isEqualWeights(weights)}
+          onClick={() => onWeightsChange({ ...DEFAULT_PERSONAL_WEIGHTS })}
         >
           Reset to equal weights
         </button>
