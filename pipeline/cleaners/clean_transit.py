@@ -51,11 +51,11 @@ def _fetch_nodes():
     make, which was slow/flaky on the public instance."""
     return query_osm(node_matcher=_is_transit_node, cache_key="transit")
 
-def clean_transit(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_transit(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch transit stop/station data from Overpass API and count stops
-    within each district or zip (point-in-polygon). city: 'stpaul' or
-    'mpls'. granularity: 'district' or 'zip'.
+    within each district (point-in-polygon). city: 'stpaul' or
+    'mpls'.
 
     Returns:
         DataFrame with columns: node_id, district_id, mode, value
@@ -63,7 +63,7 @@ def clean_transit(fallback_behavior="exclude_from_scoring_if_geography_fails", c
         sums the "value" column per district_id, which weights rail
         stops higher than bus stops via _MODE_WEIGHT)
     """
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
 
     boundary_map = {}
     for feature in boundaries["features"]:

@@ -83,16 +83,16 @@ def _fetch_ways():
     elements = query_osm(way_matcher=_is_trail_way, want_way_geometry=True, bbox=BBOX, cache_key="trails")
     return [e for e in elements if _is_real_trail(e)]
 
-def clean_walkability(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_walkability(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch trail/path data from Overpass API and compute length (km) within
-    each district or zip via line-polygon intersection. city: 'stpaul' or
-    'mpls'. granularity: 'district' or 'zip'.
+    each district via line-polygon intersection. city: 'stpaul' or
+    'mpls'.
 
     Returns:
         DataFrame with columns: way_id, district_id, value (length_km)
     """
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
 
     boundary_map = {}
     for feature in boundaries["features"]:

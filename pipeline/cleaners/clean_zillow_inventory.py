@@ -76,12 +76,10 @@ def _fetch_zcta_polygons(zips):
     return polygons
 
 
-def clean_zillow_inventory(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_zillow_inventory(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
-    Fetch Zillow's for-sale home inventory per ZIP. At zip granularity, the
-    zip code IS the join key already - no apportionment needed, each ZIP's
-    inventory count goes straight to its own district_id (the zip code).
-    At district granularity, apportioned to districts by AREA OVERLAP
+    Fetch Zillow's for-sale home inventory per ZIP (Zillow only publishes it
+    by ZIP), apportioned to districts by AREA OVERLAP
     between each ZIP polygon and each district polygon (assuming listings
     are spread roughly evenly across a ZIP). city: 'stpaul' or 'mpls'.
 
@@ -106,23 +104,12 @@ def clean_zillow_inventory(fallback_behavior="exclude_from_scoring_if_geography_
         if inventory.empty:
             raise ValueError("No Zillow inventory rows returned")
         inventory["zip"] = inventory["zip"].astype(str)
-        if granularity != "zip":
-            zip_polygons = _fetch_zcta_polygons(inventory["zip"].tolist())
+        zip_polygons = _fetch_zcta_polygons(inventory["zip"].tolist())
     except Exception as e:
         if fallback_behavior == "strict":
             raise
         print(f"[WARNING] Zillow inventory fetch failed ({e}); housing_market will be excluded from scoring")
         return pd.DataFrame(columns=["geoid", "district_id", "value"])
-
-    if granularity == "zip":
-        result = pd.DataFrame({
-            "geoid": inventory["zip"],
-            "district_id": inventory["zip"].astype(int),
-            "value": inventory["inventory"],
-        })
-        if result.empty and fallback_behavior == "strict":
-            raise ValueError("No Zillow inventory data available at zip granularity")
-        return result
 
     boundaries = load_boundaries(city=city)
     boundary_map = {}

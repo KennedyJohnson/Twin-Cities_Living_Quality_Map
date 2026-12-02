@@ -40,18 +40,18 @@ def _fetch_nodes():
     return query_osm(node_matcher=_is_restaurant_node, way_matcher=_is_restaurant_way, relation_matcher=_is_restaurant_way, cache_key="restaurants")
 
 
-def clean_restaurants(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_restaurants(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch restaurant/bar/cafe/fast-food data from Overpass API and count
-    them within each district or zip (point-in-polygon). city: 'stpaul'
-    or 'mpls'. granularity: 'district' or 'zip'.
+    them within each district (point-in-polygon). city: 'stpaul'
+    or 'mpls'.
 
     Returns:
         DataFrame with columns: node_id, district_id, name
         (one row per venue found inside a zone; aggregate_by_source()
         counts rows per district_id since there is no "value" column)
     """
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
 
     boundary_map = {}
     for feature in boundaries["features"]:

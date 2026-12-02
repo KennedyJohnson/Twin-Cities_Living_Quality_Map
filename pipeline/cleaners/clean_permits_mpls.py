@@ -11,9 +11,8 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 import json
 import pandas as pd
 from pathlib import Path
-from core.load import _fetch_arcgis_paginated, load_zip_boundaries
+from core.load import _fetch_arcgis_paginated
 from core.date_window import filter_recent_years
-from shapely.geometry import Point, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 MPLS_SOURCES = json.loads((PIPELINE_DIR / "config" / "mpls_sources.json").read_text())
@@ -51,11 +50,10 @@ def _fetch_all_features(out_fields="Neighborhoods_Desc,permitNumber,issueDate,pe
     return features
 
 
-def clean_permits_mpls(crosswalk_file=CROSSWALK_FILE, granularity="district"):
+def clean_permits_mpls(crosswalk_file=CROSSWALK_FILE):
     """
-    Fetch Minneapolis permits data and assign district_id via crosswalk
-    (district granularity), or via direct point-in-polygon against zip
-    boundaries using the feed's own longitude/latitude (zip granularity).
+    Fetch Minneapolis permits data and assign district_id via the
+    neighborhood->community crosswalk.
 
     Returns:
         DataFrame with columns: district_id, permit_number, issue_date, permit_type
@@ -83,40 +81,19 @@ def clean_permits_mpls(crosswalk_file=CROSSWALK_FILE, granularity="district"):
         "value": "permit_value",
     })
 
-    if granularity == "zip":
-        permits = permits.dropna(subset=["longitude", "latitude"])
-        boundaries = load_zip_boundaries()
-        boundary_map = {f["properties"]["district_id"]: shape(f["geometry"]) for f in boundaries["features"]}
+    crosswalk = json.loads(Path(crosswalk_file).read_text())
+    permits["community_name"] = permits["Neighborhoods_Desc"].map(
+        lambda x: crosswalk.get(str(x).strip())
+    )
 
-        def find_zone(row):
-            point = Point(row["longitude"], row["latitude"])
-            for zone_id, polygon in boundary_map.items():
-                if polygon.contains(point):
-                    return zone_id
-            return None
+    before_filter = len(permits)
+    permits = permits.dropna(subset=["community_name"])
+    after_filter = len(permits)
+    filtered_count = before_filter - after_filter
+    if filtered_count > 0:
+        print(f"[WARNING] Filtered {filtered_count} MPLS permit records with unmapped neighborhoods")
 
-        permits["district_id"] = permits.apply(find_zone, axis=1)
-        before_filter = len(permits)
-        permits = permits.dropna(subset=["district_id"])
-        after_filter = len(permits)
-        filtered_count = before_filter - after_filter
-        if filtered_count > 0:
-            print(f"[WARNING] Filtered {filtered_count} MPLS permit records with no zip match via spatial join")
-        permits["district_id"] = permits["district_id"].astype(int)
-    else:
-        crosswalk = json.loads(Path(crosswalk_file).read_text())
-        permits["community_name"] = permits["Neighborhoods_Desc"].map(
-            lambda x: crosswalk.get(str(x).strip())
-        )
-
-        before_filter = len(permits)
-        permits = permits.dropna(subset=["community_name"])
-        after_filter = len(permits)
-        filtered_count = before_filter - after_filter
-        if filtered_count > 0:
-            print(f"[WARNING] Filtered {filtered_count} MPLS permit records with unmapped neighborhoods")
-
-        permits["district_id"] = permits["community_name"].map(COMMUNITY_TO_DISTRICT_ID)
+    permits["district_id"] = permits["community_name"].map(COMMUNITY_TO_DISTRICT_ID)
 
     # Restricted to a shared recent-years window - see core/date_window.py.
     permits = filter_recent_years(permits, "issue_date", epoch_ms=True)

@@ -52,19 +52,19 @@ def _fetch_nodes():
     return query_osm(node_matcher=_is_entertainment_node, way_matcher=_is_entertainment_way, relation_matcher=_is_entertainment_way, cache_key="entertainment")
 
 
-def clean_entertainment(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul", granularity="district"):
+def clean_entertainment(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
     Fetch movie theaters, performing-arts venues, museums/galleries,
     nightlife, and entertainment-recreation venues from OpenStreetMap and
-    count them within each district or zip (point-in-polygon). city:
-    'stpaul' or 'mpls'. granularity: 'district' or 'zip'.
+    count them within each district (point-in-polygon). city:
+    'stpaul' or 'mpls'.
 
     Returns:
         DataFrame with columns: node_id, district_id, name
         (one row per venue found inside a zone; aggregate_by_source()
         counts rows per district_id since there is no "value" column)
     """
-    boundaries = resolve_boundaries(city=city, granularity=granularity)
+    boundaries = resolve_boundaries(city=city)
 
     boundary_map = {}
     for feature in boundaries["features"]:

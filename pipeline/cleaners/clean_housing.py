@@ -26,10 +26,10 @@ def _web_mercator_to_lonlat(x, y):
     lat = 180.0 / math.pi * (2 * math.atan(math.exp(lat * math.pi / 180.0)) - math.pi / 2.0)
     return lon, lat
 
-def clean_housing(fallback_behavior="exclude_from_scoring_if_geography_fails", granularity="district"):
+def clean_housing(fallback_behavior="exclude_from_scoring_if_geography_fails"):
     """
-    Clean housing data. Map to districts or zips via spatial join of
-    coordinates. granularity: 'district' or 'zip'.
+    Clean housing data. Map to districts via spatial join of
+    coordinates.
 
     Supports two fallback behaviors:
     - "exclude_from_scoring_if_geography_fails": mark rows with no district_id
@@ -41,7 +41,7 @@ def clean_housing(fallback_behavior="exclude_from_scoring_if_geography_fails", g
     housing = load_housing()
     # Restricted to a shared recent-years window - see core/date_window.py.
     housing = filter_recent_years(housing, "ProjectPermitIssueDate", epoch_ms=True)
-    boundaries = resolve_boundaries(city="stpaul", granularity=granularity)
+    boundaries = resolve_boundaries(city="stpaul")
 
     # Look for coordinate columns (latitude/longitude or x/y)
     has_lat = any(col.lower() in ["latitude", "lat"] for col in housing.columns)

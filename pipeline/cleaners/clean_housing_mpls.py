@@ -13,9 +13,8 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 import json
 import pandas as pd
 from pathlib import Path
-from core.load import _fetch_arcgis_paginated, load_zip_boundaries
+from core.load import _fetch_arcgis_paginated
 from core.date_window import filter_recent_years
-from shapely.geometry import Point, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 MPLS_SOURCES = json.loads((PIPELINE_DIR / "config" / "mpls_sources.json").read_text())
@@ -53,12 +52,10 @@ def _fetch_all_features(out_fields="Neighborhoods_Desc,permitNumber,issueDate,pe
     return features
 
 
-def clean_housing_mpls(crosswalk_file=CROSSWALK_FILE, granularity="district"):
+def clean_housing_mpls(crosswalk_file=CROSSWALK_FILE):
     """
     Fetch Minneapolis residential permits (proxy for housing production) and
-    assign district_id via crosswalk (district granularity), or via direct
-    point-in-polygon against zip boundaries using the feed's own
-    longitude/latitude (zip granularity).
+    assign district_id via the neighborhood->community crosswalk.
 
     Returns:
         DataFrame with columns: district_id, permit_number, issue_date, permit_type
@@ -78,40 +75,19 @@ def clean_housing_mpls(crosswalk_file=CROSSWALK_FILE, granularity="district"):
         "occupancyType": "occupancy_type",
     })
 
-    if granularity == "zip":
-        housing = housing.dropna(subset=["longitude", "latitude"])
-        boundaries = load_zip_boundaries()
-        boundary_map = {f["properties"]["district_id"]: shape(f["geometry"]) for f in boundaries["features"]}
+    crosswalk = json.loads(Path(crosswalk_file).read_text())
+    housing["community_name"] = housing["Neighborhoods_Desc"].map(
+        lambda x: crosswalk.get(str(x).strip())
+    )
 
-        def find_zone(row):
-            point = Point(row["longitude"], row["latitude"])
-            for zone_id, polygon in boundary_map.items():
-                if polygon.contains(point):
-                    return zone_id
-            return None
+    before_filter = len(housing)
+    housing = housing.dropna(subset=["community_name"])
+    after_filter = len(housing)
+    filtered_count = before_filter - after_filter
+    if filtered_count > 0:
+        print(f"[WARNING] Filtered {filtered_count} MPLS housing (Res permit) records with unmapped neighborhoods")
 
-        housing["district_id"] = housing.apply(find_zone, axis=1)
-        before_filter = len(housing)
-        housing = housing.dropna(subset=["district_id"])
-        after_filter = len(housing)
-        filtered_count = before_filter - after_filter
-        if filtered_count > 0:
-            print(f"[WARNING] Filtered {filtered_count} MPLS housing records with no zip match via spatial join")
-        housing["district_id"] = housing["district_id"].astype(int)
-    else:
-        crosswalk = json.loads(Path(crosswalk_file).read_text())
-        housing["community_name"] = housing["Neighborhoods_Desc"].map(
-            lambda x: crosswalk.get(str(x).strip())
-        )
-
-        before_filter = len(housing)
-        housing = housing.dropna(subset=["community_name"])
-        after_filter = len(housing)
-        filtered_count = before_filter - after_filter
-        if filtered_count > 0:
-            print(f"[WARNING] Filtered {filtered_count} MPLS housing (Res permit) records with unmapped neighborhoods")
-
-        housing["district_id"] = housing["community_name"].map(COMMUNITY_TO_DISTRICT_ID)
+    housing["district_id"] = housing["community_name"].map(COMMUNITY_TO_DISTRICT_ID)
 
     # St. Paul's housing_rate_pc counts actual new dwelling units produced,
     # not permit records - a single MPLS permit can cover a 100-unit

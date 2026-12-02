@@ -70,24 +70,6 @@ def main():
         out_file.write_text(json.dumps(data, separators=(",", ":")))
         print(f"[OK] Written {out_file} ({len(data['districts'])} districts)")
 
-    # ZIP-level: the affordability *score* is already computed at zip
-    # granularity (health_score.py's compute_affordability_index_zip), but
-    # until now nothing exported the raw figures behind it, so the sidebar's
-    # field-by-field breakdown panel showed "no affordability data" for a
-    # ZIP selection even though its score was real. Mirrors
-    # compute_affordability_index_zip's method exactly: a boundary zip
-    # spanning both counties gets a row from each city's tract join, and
-    # those are averaged together rather than one overwriting the other.
-    print("Exporting affordability data for zip...")
-    stpaul_zip_df = clean_housing_price(city="stpaul", granularity="zip")
-    mpls_zip_df = clean_housing_price(city="mpls", granularity="zip")
-    zip_df = pd.concat([stpaul_zip_df, mpls_zip_df], ignore_index=True)
-    zip_df = zip_df.groupby("district_id", as_index=False).mean(numeric_only=True)
-    zip_data = {"acs_year": ACS_YEAR, "districts": _rows_to_districts_json(zip_df)}
-    zip_out_file = OUT_DIR / "affordability_zip.json"
-    zip_out_file.write_text(json.dumps(zip_data, separators=(",", ":")))
-    print(f"[OK] Written {zip_out_file} ({len(zip_data['districts'])} zips)")
-
 
 if __name__ == "__main__":
     main()

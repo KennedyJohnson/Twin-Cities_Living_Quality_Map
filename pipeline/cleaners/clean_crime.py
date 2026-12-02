@@ -10,23 +10,20 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 import pandas as pd
 import json
 from pathlib import Path
-from core.load import load_crime, load_crosswalk, load_zip_boundaries
+from core.load import load_crime, load_crosswalk
 from core.date_window import filter_recent_years
 from core.geocode_blocks import geocode_blocks
-from shapely.geometry import Point, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 
 NON_CRIME_INCIDENTS = {"Proactive Police Visit", "Community Event"}
 
 
-def clean_crime(crosswalk_file="crosswalks/crime_neighborhood_to_district.json", granularity="district"):
+def clean_crime(crosswalk_file="crosswalks/crime_neighborhood_to_district.json"):
     """
-    Clean crime data and assign district_id via crosswalk (district
-    granularity), or via point-in-polygon against zip boundaries using
-    geocoded block-center coordinates (zip granularity - the crosswalk
-    only resolves to a district, not a zip, so zip mode geocodes the BLOCK
-    field instead; see clean_crime_with_points()).
+    Clean crime data and assign district_id via the neighborhood->district
+    crosswalk (block-center coordinates for map points come from
+    clean_crime_with_points()).
 
     Returns:
         DataFrame with columns: incident_id (or index), district_id, date, ...
@@ -44,35 +41,6 @@ def clean_crime(crosswalk_file="crosswalks/crime_neighborhood_to_district.json",
     # history doesn't inflate its rate relative to Minneapolis's shorter
     # one - see core/date_window.py.
     crime = filter_recent_years(crime, "DATE", epoch_ms=True)
-
-    if granularity == "zip":
-        if "BLOCK" not in crime.columns:
-            raise ValueError("Crime data missing BLOCK column needed for zip-level geocoding")
-
-        geocoded = geocode_blocks(crime["BLOCK"])
-        crime["latitude"] = crime["BLOCK"].map(lambda b: (geocoded.get(str(b).strip()) or (None, None))[0])
-        crime["longitude"] = crime["BLOCK"].map(lambda b: (geocoded.get(str(b).strip()) or (None, None))[1])
-        crime = crime.dropna(subset=["latitude", "longitude"])
-
-        boundaries = load_zip_boundaries()
-        boundary_map = {f["properties"]["district_id"]: shape(f["geometry"]) for f in boundaries["features"]}
-
-        def find_zone(row):
-            point = Point(row["longitude"], row["latitude"])
-            for zone_id, polygon in boundary_map.items():
-                if polygon.contains(point):
-                    return zone_id
-            return None
-
-        crime["district_id"] = crime.apply(find_zone, axis=1)
-        before_filter = len(crime)
-        crime = crime.dropna(subset=["district_id"])
-        after_filter = len(crime)
-        filtered_count = before_filter - after_filter
-        if filtered_count > 0:
-            print(f"[WARNING] Filtered {filtered_count} crime records with no zip match via geocoding/spatial join")
-        crime["district_id"] = crime["district_id"].astype(int)
-        return crime
 
     # Load crosswalk
     crosswalk = load_crosswalk(crosswalk_file)

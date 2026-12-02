@@ -14,7 +14,7 @@ import inspect
 import pandas as pd
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from core.load import load_population, load_zip_population
+from core.load import load_population
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 
@@ -60,17 +60,14 @@ def aggregate_by_source(source_id, cleaned_data, population_df):
         grouped = cleaned_data.groupby("district_id").size().reset_index(name="raw_count")
 
     if source_id in NO_ZERO_FILL_SOURCES:
-        # Inner join against population - NOT left. A source like Zillow's
-        # housing_market can carry raw ZIP codes that aren't in our scored
-        # zip set (e.g. one that failed the district-coverage filter in
-        # load_zip_boundaries, or a zero-population zip already dropped from
-        # population_df); a left join here would keep that row with
+        # Inner join against population - NOT left. A row whose district_id
+        # isn't in population_df would otherwise survive with
         # population=NaN, producing rate_per_1000=NaN. A single NaN in the
-        # rates list poisons zscore_logistic_normalize's mean/std for EVERY district/
-        # zip sharing that metric, not just the offending one - silently
+        # rates list poisons zscore_logistic_normalize's mean/std for EVERY
+        # district sharing that metric, not just the offending one - silently
         # zeroing out an entire component (e.g. Opportunity) and the overall
         # health_score for the whole pool. Inner join drops any row whose
-        # district/zip isn't a real, scored one, same as the fillna(0) branch
+        # district isn't a real, scored one, same as the fillna(0) branch
         # below does for its own set of valid ids.
         merged = grouped.merge(population_df[["district_id", "population"]], on="district_id", how="inner")
     else:
@@ -92,7 +89,7 @@ def aggregate_by_source(source_id, cleaned_data, population_df):
 
     return result
 
-def _load_source(source, city, granularity="district"):
+def _load_source(source, city):
     """Import a source's loader module and fetch+clean its data. Runs in a worker thread."""
     source_id = source["id"]
     loader_module_name = source["loader_module"]
@@ -112,11 +109,6 @@ def _load_source(source, city, granularity="district"):
     # (e.g. clean_crime_mpls) don't, so only pass it when supported.
     if "city" in params:
         kwargs["city"] = city
-    # `granularity` ("district" or "zip") is supported by every cleaner
-    # that does its own spatial join; a handful of the oldest ones may not
-    # yet, so only pass it when supported (mirrors the `city` check above).
-    if "granularity" in params:
-        kwargs["granularity"] = granularity
     return loader_func(**kwargs)
 
 
@@ -201,62 +193,6 @@ def aggregate_all_combined():
             metrics.update(mp_entry["metrics"])
         combined[source_id] = {"metric_name": metric_name, "metrics": metrics}
     return combined
-
-
-def aggregate_all_zip():
-    """
-    Aggregate all registered data sources by ZIP code, pooling both cities
-    into ONE set of zips (not split per city) so every zip in the metro is
-    compared directly against every other zip - see
-    core/health_score.py's compute_health_scores_zip.
-
-    Each source is loaded once per city (the underlying raw data is
-    fetched per city, e.g. St. Paul's crime feed vs Minneapolis's), each
-    joined to the SAME shared zip boundary set, then concatenated before
-    counting - a boundary zip that catches records from both cities' feeds
-    gets both cities' counts correctly summed, rather than one city's
-    result silently overwriting the other's contribution to that zip (the
-    dict-union approach aggregate_all_combined() uses for districts would
-    be wrong here, since zip ids CAN collide across cities at the border).
-
-    Returns:
-        dict: {source_id: {metric_name: ..., metrics: {zip_id: {...}}}}
-    """
-    config_stpaul = load_config(city="stpaul")["sources"]
-    config_mpls = {s["id"]: s for s in load_config(city="mpls")["sources"]}
-    population = load_zip_population()
-
-    frames_by_source = {}
-    with ThreadPoolExecutor(max_workers=8) as executor:
-        future_to_info = {}
-        for source in config_stpaul:
-            future_to_info[executor.submit(_load_source, source, "stpaul", "zip")] = source
-            mpls_source = config_mpls.get(source["id"])
-            if mpls_source:
-                future_to_info[executor.submit(_load_source, mpls_source, "mpls", "zip")] = source
-
-        for future in as_completed(future_to_info):
-            source = future_to_info[future]
-            source_id = source["id"]
-            try:
-                df = future.result()
-                frames_by_source.setdefault(source_id, []).append(df)
-            except Exception as e:
-                print(f"Aggregating {source_id} (zip)... [ERROR] {e}")
-
-    results = {}
-    for source in config_stpaul:
-        source_id = source["id"]
-        frames = [f for f in frames_by_source.get(source_id, []) if f is not None and not f.empty]
-        if not frames:
-            continue
-        combined_df = pd.concat(frames, ignore_index=True)
-        metrics = aggregate_by_source(source_id, combined_df, population)
-        results[source_id] = {"metric_name": source["metric_name"], "metrics": metrics}
-        print(f"Aggregating {source_id} (zip)... [OK] {len(metrics)} zips")
-
-    ordered = {s["id"]: results[s["id"]] for s in config_stpaul if s["id"] in results}
-    return ordered
 
 
 if __name__ == "__main__":

@@ -8,9 +8,8 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 
 import pandas as pd
-from core.load import load_permits, resolve_boundaries
+from core.load import load_permits
 from core.date_window import filter_recent_years
-from shapely.geometry import Point, shape
 
 COMPARABLE_FOLDER_TYPES = {
     "Building Permit",
@@ -21,11 +20,10 @@ COMPARABLE_FOLDER_TYPES = {
 }
 
 
-def clean_permits(granularity="district"):
+def clean_permits():
     """
-    Clean permits data. Use existing 'District Council' column if valid
-    (district granularity), or spatially join Latitude/Longtitude against
-    zip boundaries (zip granularity, since permits carry no zip column).
+    Clean permits data, using the existing 'District Council' column
+    (already 1-17) as district_id.
 
     Returns:
         DataFrame with columns: permit_id (or index), district_id, date, Latitude, Longtitude
@@ -52,25 +50,10 @@ def clean_permits(granularity="district"):
     # Filter for valid lat/long
     permits = permits.dropna(subset=["Latitude", "Longtitude"])
 
-    if granularity == "zip":
-        boundaries = resolve_boundaries(city="stpaul", granularity="zip")
-        boundary_map = {f["properties"]["district_id"]: shape(f["geometry"]) for f in boundaries["features"]}
-
-        def find_zone(row):
-            point = Point(row["Longtitude"], row["Latitude"])
-            for zone_id, polygon in boundary_map.items():
-                if polygon.contains(point):
-                    return zone_id
-            return None
-
-        permits["district_id"] = permits.apply(find_zone, axis=1)
-        permits = permits.dropna(subset=["district_id"])
-        permits["district_id"] = permits["district_id"].astype(int)
-    else:
-        # Use District Council column directly (already 1-17)
-        permits["district_id"] = permits["District Council"]
-        # Filter for valid district_id (1-17)
-        permits = permits[(permits["district_id"] >= 1) & (permits["district_id"] <= 17)]
+    # Use District Council column directly (already 1-17)
+    permits["district_id"] = permits["District Council"]
+    # Filter for valid district_id (1-17)
+    permits = permits[(permits["district_id"] >= 1) & (permits["district_id"] <= 17)]
 
     return permits
 
