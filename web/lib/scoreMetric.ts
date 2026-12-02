@@ -23,14 +23,6 @@ export type MatchComponent = 'safety' | 'opportunity' | 'amenities' | 'transport
 
 export type MatchWeights = Record<MatchComponent, number>;
 
-export const DEFAULT_MATCH_WEIGHTS: MatchWeights = {
-  safety: 50,
-  opportunity: 50,
-  amenities: 50,
-  transportation: 50,
-  affordability: 50,
-};
-
 // True once at least one component actually contributes to the weighted
 // score. All-zero weights makes computeMatchScore degenerate to 0 for every
 // district - callers should check this first and show a message instead of

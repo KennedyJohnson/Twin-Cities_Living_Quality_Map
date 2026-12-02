@@ -17,7 +17,7 @@ export function useAreaBounds(district: Neighborhood | null, center?: { lat: num
     return () => {
       cancelled = true;
     };
-  }, [district?.district_id, district?.is_radius, district?.is_zip, center?.lat, center?.lon]);
+  }, [district?.district_id, district?.is_radius, center?.lat, center?.lon]);
   return bounds;
 }
 

@@ -62,13 +62,24 @@ export default function Legend({
   // districts into near-identical dark shades since both sit at the high end
   // of the percentile range. See letterGrade.ts / NeighborhoodMap.tsx.
   const grades: LetterGrade[] = ['F', 'D', 'C', 'B', 'A'];
+  const GRADE_BAND_LABELS: Record<LetterGrade, string> = {
+    F: 'Bottom 15% of districts',
+    D: '15th-40th percentile',
+    C: '40th-70th percentile',
+    B: '70th-90th percentile',
+    A: 'Top 10% of districts',
+  };
 
   // Publish the legend's height so .map-controls-stack (top-left) can stop
   // above it instead of overlapping on shorter screens.
   const legendRef = useRef<HTMLDivElement>(null);
-  // On phones the legend starts collapsed to its grade scale (CSS only applies
-  // .legend-collapsed under the mobile breakpoint; desktop always shows all).
+  // The layer list starts collapsed to the color scale (every layer starts
+  // off anyway); the toggle shows how many are on.
   const [expanded, setExpanded] = useState(false);
+  const layersOn =
+    Object.keys(POINT_LAYER_LABELS).filter((k) => !(hiddenSources?.has(k) ?? false)).length +
+    (apartmentBuildingsVisible ? 1 : 0) +
+    (housesVisible ? 1 : 0);
   useEffect(() => {
     const el = legendRef.current;
     if (!el) return;
@@ -101,19 +112,17 @@ export default function Legend({
                 transform: isPinned ? 'scale(1.15)' : undefined,
                 transition: 'transform 0.1s ease',
               }}
-              title={`${grade} districts${onClickGrade ? ' (click to keep highlighted)' : ''}`}
+              title={`${GRADE_BAND_LABELS[grade]}${onClickGrade ? ' (click to keep highlighted)' : ''}`}
               onMouseEnter={() => onHoverGrade?.(grade)}
               onMouseLeave={() => onHoverGrade?.(null)}
               onClick={() => onClickGrade?.(grade)}
-            >
-              {grade}
-            </div>
+            />
           );
         })}
       </div>
       <div className="legend-labels">
-        <span>{colorMetric ? (COLOR_METRICS[colorMetric].higherIsBetter ? 'Lowest' : 'Highest') : 'Poor'}</span>
-        <span>{colorMetric ? (COLOR_METRICS[colorMetric].higherIsBetter ? 'Highest' : 'Lowest') : 'Excellent'}</span>
+        <span>{colorMetric ? (COLOR_METRICS[colorMetric].higherIsBetter ? 'Lowest' : 'Highest') : 'Bottom'}</span>
+        <span>{colorMetric ? (COLOR_METRICS[colorMetric].higherIsBetter ? 'Highest' : 'Lowest') : 'Top'}</span>
       </div>
 
       <button
@@ -122,7 +131,7 @@ export default function Legend({
         aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
       >
-        {expanded ? 'Hide layers ▴' : 'Show layers ▾'}
+        {expanded ? 'Hide map layers ▴' : `Map layers${layersOn > 0 ? ` (${layersOn} on)` : ''} ▾`}
       </button>
       <div className="legend-details">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px' }}>

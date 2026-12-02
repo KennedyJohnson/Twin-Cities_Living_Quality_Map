@@ -9,14 +9,12 @@ const SCORE_METRIC_KEYS = Object.keys(SCORE_METRIC_LABELS) as ScoreMetricKey[];
 
 interface TopDistrictsRankingProps {
   onSelectDistrict?: (district: Neighborhood) => void;
-  granularity?: 'district' | 'zip';
   // When set, the overall row re-ranks by the visitor's weighted blend.
   personalWeights?: MatchWeights | null;
 }
 
-export default function TopDistrictsRanking({ onSelectDistrict, granularity = 'district', personalWeights = null }: TopDistrictsRankingProps) {
+export default function TopDistrictsRanking({ onSelectDistrict, personalWeights = null }: TopDistrictsRankingProps) {
   const [neighborhoods, setNeighborhoods] = useState<Neighborhood[]>([]);
-  const [zips, setZips] = useState<Neighborhood[]>([]);
 
   useEffect(() => {
     Promise.all([loadNeighborhoodData('stpaul'), loadNeighborhoodData('mpls')])
@@ -24,21 +22,16 @@ export default function TopDistrictsRanking({ onSelectDistrict, granularity = 'd
         setNeighborhoods([...stpaul.neighborhoods, ...mpls.neighborhoods]);
       })
       .catch(() => setNeighborhoods([]));
-
-    loadNeighborhoodData('zip')
-      .then((zip) => setZips(zip.neighborhoods))
-      .catch(() => setZips([]));
   }, []);
 
-  const isZip = granularity === 'zip';
-  const pool = isZip ? zips : neighborhoods;
+  const pool = neighborhoods;
 
   if (pool.length === 0) return null;
 
   return (
     <div style={{ marginTop: '20px' }}>
       <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '10px', color: '#666' }}>
-        {isZip ? 'Top ZIP Codes' : 'Top Districts'}
+        Top Districts
       </div>
       {SCORE_METRIC_KEYS.map((metric) => {
         const weighted = metric === 'health_score' && personalWeights != null;

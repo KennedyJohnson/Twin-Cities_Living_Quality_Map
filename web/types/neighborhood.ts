@@ -31,14 +31,8 @@ export interface Neighborhood {
   // fall back to this district's historical data as the closest available
   // proxy for "what has this area looked like over time."
   containing_district_id?: number;
-  // True for a ZIP-granularity selection (district_id is a ZIP code, not a
-  // St. Paul District Council / Minneapolis Community id) - set client-side
-  // in loadNeighborhoodData.ts when loading the 'zip' pool, since ZIP codes
-  // and district ids share the same numeric field but come from a
-  // separately-normalized pool (see NeighborhoodMap.tsx's layerPoolsRef).
-  is_zip?: boolean;
   // Full street address for a radius/place selection (is_radius: true),
-  // shown under the location name in the sidebar. Not set for districts/ZIPs.
+  // shown under the location name in the sidebar. Not set for districts.
   address?: string;
 }
 

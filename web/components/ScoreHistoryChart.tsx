@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
-// Month-by-month score history for one district/ZIP, from the Supabase
+// Month-by-month score history for one district, from the Supabase
 // area_snapshots table that each monthly refresh appends to (see
 // pipeline/exports/export_supabase.py). Renders nothing if Supabase isn't
 // configured or there's no history for the area.

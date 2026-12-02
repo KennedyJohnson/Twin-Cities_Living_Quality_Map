@@ -10,6 +10,8 @@ interface ScoreSelectorProps {
   onColorMetricChange: (value: ColorMetricKey | null) => void;
 }
 
+// One dropdown for both scores and raw Census metrics (their keys never
+// collide), grouped so the scores stay at the top.
 export default function ScoreSelector({ value, onChange, colorMetric, onColorMetricChange }: ScoreSelectorProps) {
   return (
     <div className="score-selector">
@@ -18,10 +20,15 @@ export default function ScoreSelector({ value, onChange, colorMetric, onColorMet
       </label>
       <select
         id="score-metric-select"
-        value={colorMetric ? '' : value}
+        value={colorMetric ?? value}
         onChange={(e) => {
-          onColorMetricChange(null);
-          onChange(e.target.value as ScoreMetricKey);
+          const key = e.target.value;
+          if (key in COLOR_METRICS) {
+            onColorMetricChange(key as ColorMetricKey);
+          } else {
+            onColorMetricChange(null);
+            onChange(key as ScoreMetricKey);
+          }
         }}
         style={{
           width: '100%',
@@ -35,38 +42,20 @@ export default function ScoreSelector({ value, onChange, colorMetric, onColorMet
           cursor: 'pointer',
         }}
       >
-        {colorMetric && <option value="" disabled>(coloring by metric)</option>}
-        {(Object.keys(SCORE_METRIC_LABELS) as ScoreMetricKey[]).map((key) => (
-          <option key={key} value={key}>
-            {SCORE_METRIC_LABELS[key]}
-          </option>
-        ))}
-      </select>
-      <label htmlFor="color-metric-select" style={{ fontSize: '12px', fontWeight: 600, color: '#666', display: 'block', margin: '8px 0 4px' }}>
-        Or color by metric
-      </label>
-      <select
-        id="color-metric-select"
-        value={colorMetric ?? ''}
-        onChange={(e) => onColorMetricChange((e.target.value || null) as ColorMetricKey | null)}
-        style={{
-          width: '100%',
-          boxSizing: 'border-box',
-          textOverflow: 'ellipsis',
-          fontSize: '13px',
-          padding: '6px 8px',
-          borderRadius: '6px',
-          border: '1px solid #ccc',
-          background: 'white',
-          cursor: 'pointer',
-        }}
-      >
-        <option value="">None (use score above)</option>
-        {(Object.keys(COLOR_METRICS) as ColorMetricKey[]).map((key) => (
-          <option key={key} value={key}>
-            {COLOR_METRICS[key].label}
-          </option>
-        ))}
+        <optgroup label="Scores">
+          {(Object.keys(SCORE_METRIC_LABELS) as ScoreMetricKey[]).map((key) => (
+            <option key={key} value={key}>
+              {SCORE_METRIC_LABELS[key]}
+            </option>
+          ))}
+        </optgroup>
+        <optgroup label="Census & crime figures">
+          {(Object.keys(COLOR_METRICS) as ColorMetricKey[]).map((key) => (
+            <option key={key} value={key}>
+              {COLOR_METRICS[key].label}
+            </option>
+          ))}
+        </optgroup>
       </select>
     </div>
   );

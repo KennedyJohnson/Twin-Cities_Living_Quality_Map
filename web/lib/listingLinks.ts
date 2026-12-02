@@ -18,7 +18,6 @@ export interface Bounds {
 const BOUNDARY_FILES = {
   stpaul: '/data/boundaries.geojson',
   mpls: '/data/boundaries_mpls.geojson',
-  zip: '/data/boundaries_zip.geojson',
 } as const;
 
 const boundsCache: Partial<Record<keyof typeof BOUNDARY_FILES, Promise<Record<number, Bounds>>>> = {};
@@ -70,7 +69,7 @@ export async function boundsForArea(
   center?: { lat: number; lon: number } | null
 ): Promise<Bounds | null> {
   if (district.is_radius) return center ? boundsAroundPoint(center.lat, center.lon) : null;
-  const pool = district.is_zip ? 'zip' : cityForDistrictId(district.district_id);
+  const pool = cityForDistrictId(district.district_id);
   const all = await loadBounds(pool);
   return all[district.district_id] ?? null;
 }
@@ -177,9 +176,9 @@ export function listingLinks(
   filters: ListingFilters
 ): { primary: ListingLink[]; fallback: ListingLink[] } {
   const cityId = district.is_radius ? district.containing_district_id : district.district_id;
-  const city = district.is_zip ? null : cityId != null ? cityForDistrictId(cityId) : null;
+  const city = cityId != null ? cityForDistrictId(cityId) : null;
   const cityName = city === 'mpls' ? 'Minneapolis, MN' : city === 'stpaul' ? 'Saint Paul, MN' : 'Twin Cities, MN';
-  const searchTerm = district.is_zip ? String(district.district_id) : cityName;
+  const searchTerm = cityName;
 
   const all: (ListingLink & { mode: 'rent' | 'buy' })[] = bounds
     ? [
@@ -200,17 +199,11 @@ export function listingLinks(
     : [];
   const primary = all.filter((l) => !filters.mode || l.mode === filters.mode);
 
-  const zillowSlug = district.is_zip
-    ? String(district.district_id)
-    : city === 'mpls'
-    ? 'minneapolis-mn'
-    : 'saint-paul-mn';
+  const zillowSlug = city === 'mpls' ? 'minneapolis-mn' : 'saint-paul-mn';
   const apartmentsSlug = city === 'mpls' ? 'minneapolis-mn' : 'saint-paul-mn';
   const fallback: ListingLink[] = [
-    { label: `Zillow ${district.is_zip ? `ZIP ${district.district_id}` : cityName.replace(', MN', '')} rentals`, href: `https://www.zillow.com/${zillowSlug}/rentals/` },
+    { label: `Zillow ${cityName.replace(', MN', '')} rentals`, href: `https://www.zillow.com/${zillowSlug}/rentals/` },
   ];
-  // Apartments.com's URL scheme needs a city slug, which a ZIP selection
-  // doesn't carry, so it's only offered for district/radius selections.
-  if (!district.is_zip) fallback.push({ label: 'Apartments.com', href: `https://www.apartments.com/${apartmentsSlug}/` });
+  fallback.push({ label: 'Apartments.com', href: `https://www.apartments.com/${apartmentsSlug}/` });
   return { primary, fallback };
 }

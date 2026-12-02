@@ -50,13 +50,14 @@ Each metric is z-scored and squashed to 0–100 independently, then weight-blend
 
 ## How to Use the Map
 
-1. **Color by any metric** - use the "Color districts by" selector to recolor the map by the overall score, any component index, or an individual underlying metric.
-2. **Click a district** - view its full score breakdown, click any component score to see what feeds it (and a small trend chart, where historical data exists), see housing affordability figures, and see a bar chart comparing the district against its city's average on each component.
-3. **Toggle data layers** - crime, transit, schools, grocery stores, apartment buildings, and trails render as map markers/lines; toggle each on/off from the layers control.
-4. **Click anywhere on the map, or search an address** - drops a labeled marker, filters nearby data-point markers to a 1-mile radius, and computes a 1-mile-radius Living Quality Score from OpenStreetMap + Census data (its own sidebar panel, comparable to district scores but excluding metrics only available at the district level); click the marker again to clear it.
-5. **Compare & match** - compare districts side by side, or use **Find Your Match** to rank areas against your preferences.
-6. **Trends page** (`/trends`) - multi-year trends and biggest movers.
-7. **Resize the sidebar** - drag the handle on the left edge of the detail panel.
+1. **Color by any metric** - one "Color districts by" dropdown covers the overall score, each component, and individual Census/crime figures.
+2. **Click a district** - see its score, its rank among all 28 districts, and a breakdown by component (click any component for what feeds it and a trend chart where history exists). Minneapolis communities also list the neighborhoods they cover.
+3. **Score an exact spot** - click inside the selected district again, or search an address, to get a 1-mile-radius score (comparable to district scores but excluding metrics only available at the district level). Click the pin again to clear it.
+4. **Toggle map layers** - crime, transit, schools, grocery stores, apartment buildings, houses, trails, and more, under "Map layers" in the legend.
+5. **Compare & match** - compare two districts side by side, or open **Find Your Match** to weight the five components yourself. Your weights keep recoloring the map after you close the panel.
+6. **Share what you see** - the URL tracks the selected district (`?d=`), comparison (`&vs=`), searched address (`?q=`), clicked spot (`?at=lat,lon`), map coloring (`?color=`), and your weights (`#weights=`), so copying the link shares the exact view.
+7. **Trends page** (`/trends`) - multi-year trends and biggest movers.
+8. **Resize the sidebar** - drag the handle on the left edge of the detail panel.
 
 ---
 

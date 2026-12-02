@@ -1,5 +1,5 @@
 // Raw-metric map coloring: lets the map be colored by a single underlying
-// Census figure (from affordability_<city>.json / affordability_zip.json)
+// Census figure (from affordability_<city>.json)
 // instead of one of the 0-100 score components. Districts are still banded
 // by percentile rank, so `higherIsBetter` controls which end reads as the
 // "A" color; for neutral demographics (age, diversity, ...) we treat higher
@@ -65,7 +65,6 @@ export const COLOR_METRICS: Record<ColorMetricKey, ColorMetricDef> = {
 export type MetricRow = Partial<Record<ColorMetricKey, number | null>>;
 export interface ColorMetricData {
   district: Record<string, MetricRow>;
-  zip: Record<string, MetricRow>;
 }
 
 let cache: Promise<ColorMetricData> | null = null;
@@ -96,8 +95,7 @@ export function loadColorMetricData(): Promise<ColorMetricData> {
     cache = Promise.all([
       fetchDistricts('stpaul', 'neighborhoods.json'),
       fetchDistricts('mpls', 'neighborhoods_mpls.json'),
-      fetchDistricts('zip', 'neighborhoods_zip.json'),
-    ]).then(([stpaul, mpls, zip]) => ({ district: { ...stpaul, ...mpls }, zip }));
+    ]).then(([stpaul, mpls]) => ({ district: { ...stpaul, ...mpls } }));
   }
   return cache;
 }
@@ -106,7 +104,7 @@ export function loadColorMetricData(): Promise<ColorMetricData> {
 // that "best" always ranks highest. Returns null when the metric is missing.
 export function rankValue(
   data: ColorMetricData | null,
-  kind: 'district' | 'zip',
+  kind: 'district',
   districtId: number,
   metric: ColorMetricKey
 ): number | null {
@@ -117,7 +115,7 @@ export function rankValue(
 
 export function rawValue(
   data: ColorMetricData | null,
-  kind: 'district' | 'zip',
+  kind: 'district',
   districtId: number,
   metric: ColorMetricKey
 ): number | null {

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import DataSourcesSection from '@/components/DataSourcesSection';
 
 export default function AboutPage() {
   return (
@@ -7,7 +8,7 @@ export default function AboutPage() {
         ← Back to map
       </Link>
       <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '12px 0 24px' }}>
-        How Scores Work
+        Methods &amp; Data Sources
       </h1>
 
       <p style={{ marginBottom: '20px' }}>
@@ -16,19 +17,20 @@ export default function AboutPage() {
         Paul and Minneapolis districts, combining open government data, OpenStreetMap, Census, and
         MnDOT/CDC figures into a single comparable Living Quality Score per district. See below for the
         scoring methodology,{' '}
-        <Link href="/data-sources" style={{ color: '#1f5f7a' }}>Data Sources</Link> for where the data comes from and the tech stack,{' '}
+        <a href="#data-sources" style={{ color: '#1f5f7a' }}>Data Sources</a> (bottom of this page) for where the data comes from and the tech stack,{' '}
         <Link href="/score-drivers" style={{ color: '#1f5f7a' }}>Score Drivers</Link> for what actually moves the score,{' '}
         <Link href="/trends" style={{ color: '#1f5f7a' }}>Trends</Link> for the underlying data over
         time, and{' '}
-        <Link href="/home-value-model" style={{ color: '#1f5f7a' }}>Home Price Prediction</Link>{' '}
-        for a test of whether public Census data can predict home prices, built on the same pipeline.
+        <Link href="/home-value-model" style={{ color: '#1f5f7a' }}>Home Prices</Link>{' '}
+        for how the price gap between neighborhoods narrowed from 2017 to 2024, and whether public
+        Census data can predict home prices.
       </p>
 
       <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
         The Living Quality Score is a comparative index, not an objective measure of quality of
         life: it reflects a specific choice of metrics, geography, normalization, and weighting,
         and is only as complete as the public data available for each city. Use it to compare
-        districts, ZIP codes, or buildings against each other, not as a verdict on any one of them.
+        districts or addresses against each other, not as a verdict on any one of them.
       </p>
 
       <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
@@ -128,29 +130,18 @@ export default function AboutPage() {
       </p>
 
       <h3 style={{ fontSize: '16px', fontWeight: 600, marginTop: '24px', marginBottom: '12px' }}>
-        ZIP Code Scores
+        Ranks and Map Colors
       </h3>
       <p style={{ marginBottom: '20px' }}>
-        The map&apos;s &quot;Map view: District / ZIP Code&quot; toggle scores every ZIP code the
-        same way, but normalized in its own separate pool: ZIP vs. ZIP, never against districts
-        or split per city, so a ZIP&apos;s score/grade is only meaningful relative to other ZIPs,
-        the same way a district score only means something relative to other districts; the two
-        pools aren&apos;t on a directly comparable 0–100 scale. Only ZIPs with at least 98% of
-        their area inside St. Paul or Minneapolis&apos;s combined boundaries are included (27 of
-        the ~49 ZCTAs touching the metro), since a ZIP that only clips a corner of a district would
-        divide a real population by an artificially small incident count from a source that
-        doesn&apos;t cover most of that ZIP&apos;s actual population: a large-majority-area test
-        rather than exact containment, since real boundaries rarely align to the pixel.
-      </p>
-      <p style={{ marginBottom: '20px' }}>
-        Every metric that feeds the district score is recomputed at ZIP granularity from the same
-        underlying sources (including household affordability figures and the Walk/Bike Score),
-        rather than being interpolated or copied down from the enclosing district. The one gap:
-        multi-year trend charts (crime, permits, affordability over time) aren&apos;t computed at
-        ZIP granularity, so a ZIP&apos;s detail panel shows its current metrics and score but no
-        historical trend line.
+        Because every metric is z-scored and squashed onto 0–100, scores bunch up around 50: the
+        top district overall sits in the low 60s. So the detail panel shows each district&apos;s rank
+        among all 28 (for example &quot;#2 of 28&quot;) next to its score rather than a letter grade.
+        A searched or clicked 1-mile area shows &quot;Top N%&quot; instead, since it&apos;s compared
+        against a sample of other 1-mile areas, not ranked against the districts. Map colors use the
+        same percentile bands: top 10%, 70th–90th, 40th–70th, 15th–40th, and bottom 15%.
       </p>
 
+      <DataSourcesSection />
     </div>
   );
 }
