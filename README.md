@@ -2,7 +2,9 @@
 
 [![CI](https://github.com/KennedyJohnson/Twin-Cities_Living_Quality_Map/actions/workflows/ci.yml/badge.svg)](https://github.com/KennedyJohnson/Twin-Cities_Living_Quality_Map/actions/workflows/ci.yml) [![Live site](https://img.shields.io/badge/live-cloudflare-orange)](https://twin-cities-living-quality-map.ken-j.workers.dev/) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![Twin Cities Living Quality Map showing the Southwest district colored by average commute time](docs/screenshot.png)
+A quick look at the live map. Click it for the full-quality video.
+
+[![Twin Cities Living Quality Map: coloring districts by different measures, opening a district and ranking districts with Find Your Match](media/demo.gif)](media/demo.mp4)
 
 An interactive map comparing quality of life across St. Paul's 17 District Councils and Minneapolis's 11 Communities, built from city open data, OpenStreetMap, the U.S. Census, MnDOT, and CDC.
 
