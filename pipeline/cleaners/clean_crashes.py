@@ -22,8 +22,7 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 import pandas as pd
 from pathlib import Path
-from core.load import resolve_boundaries, _fetch_arcgis_paginated
-from shapely.geometry import Point, shape
+from core.load import resolve_boundaries, _fetch_arcgis_paginated, district_shapes, district_for_point
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 FEATURE_SERVER = "https://services.arcgis.com/qWbGMYB49y8mLbRt/arcgis/rest/services/VRU_Crashes_2016_to_2021_2_view/FeatureServer/0"
@@ -55,10 +54,7 @@ def clean_crashes(fallback_behavior="exclude_from_scoring_if_geography_fails", c
     """
     boundaries = resolve_boundaries(city=city)
 
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
+    boundary_map = district_shapes(boundaries)
 
     try:
         features = _fetch_crashes()
@@ -73,18 +69,15 @@ def clean_crashes(fallback_behavior="exclude_from_scoring_if_geography_fails", c
         geometry = feature.get("geometry")
         if not isinstance(geometry, dict) or "x" not in geometry or "y" not in geometry:
             continue
-        point = Point(geometry["x"], geometry["y"])
-
-        for district_id, polygon in boundary_map.items():
-            if not polygon.contains(point):
-                continue
-            attrs = feature.get("attributes", {})
-            rows.append({
-                "crash_id": i,
-                "district_id": district_id,
-                "severity": attrs.get("global_crash_severity"),
-            })
-            break
+        district_id = district_for_point(boundary_map, geometry["x"], geometry["y"])
+        if district_id is None:
+            continue
+        attrs = feature.get("attributes", {})
+        rows.append({
+            "crash_id": i,
+            "district_id": district_id,
+            "severity": attrs.get("global_crash_severity"),
+        })
 
     crashes = pd.DataFrame(rows, columns=["crash_id", "district_id", "severity"])
 

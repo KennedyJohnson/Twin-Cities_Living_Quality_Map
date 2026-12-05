@@ -156,10 +156,7 @@ def _raw_walk_components(city):
         (proximity_by_district, intersection_density_by_district, trail_pc_by_district)
     """
     boundaries = load_boundaries(city=city)
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
+    boundary_map = district_shapes(boundaries)
 
     population = load_population(city=city).set_index("district_id")["population"].to_dict()
 

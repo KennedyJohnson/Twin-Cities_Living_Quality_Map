@@ -24,7 +24,7 @@ import pandas as pd
 from shapely.geometry import Point, LineString, shape
 from shapely.ops import unary_union
 
-from core.load import load_boundaries
+from core.load import load_boundaries, district_shapes, district_for_point
 from cleaners.clean_crime import clean_crime_with_points
 from cleaners.clean_crime_mpls import clean_crime_mpls
 from cleaners.clean_transit import _fetch_nodes as _fetch_transit_nodes
@@ -122,23 +122,6 @@ def _points_feature_collection(records):
     return {"type": "FeatureCollection", "features": features}
 
 
-def _load_boundary_map(city):
-    boundaries = load_boundaries(city=city)
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
-    return boundary_map
-
-
-def _find_district(lon, lat, boundary_map):
-    point = Point(lon, lat)
-    for district_id, polygon in boundary_map.items():
-        if polygon.contains(point):
-            return district_id
-    return None
-
-
 # Point-layer node sources (transit, schools, groceries, healthcare,
 # restaurants) come from a single metro-wide Overpass query, not a
 # per-city one - so a node just outside every district polygon of BOTH
@@ -160,11 +143,11 @@ def _classify_by_district(nodes, stpaul_map, mpls_map, source, build_title_detai
         tags = el.get("tags", {})
         title, details = build_title_details(tags)
 
-        stpaul_id = _find_district(lon, lat, stpaul_map)
+        stpaul_id = district_for_point(stpaul_map, lon, lat)
         if stpaul_id is not None:
             stpaul_records.append((lon, lat, source, title, details, stpaul_id))
             continue
-        mpls_id = _find_district(lon, lat, mpls_map)
+        mpls_id = district_for_point(mpls_map, lon, lat)
         if mpls_id is not None:
             mpls_records.append((lon, lat, source, title, details, mpls_id))
             continue
@@ -187,11 +170,11 @@ def _classify_arcgis_by_district(features, stpaul_map, mpls_map, source, build_t
         attrs = feature.get("attributes", {})
         title, details = build_title_details(attrs)
 
-        stpaul_id = _find_district(lon, lat, stpaul_map)
+        stpaul_id = district_for_point(stpaul_map, lon, lat)
         if stpaul_id is not None:
             stpaul_records.append((lon, lat, source, title, details, stpaul_id))
             continue
-        mpls_id = _find_district(lon, lat, mpls_map)
+        mpls_id = district_for_point(mpls_map, lon, lat)
         if mpls_id is not None:
             mpls_records.append((lon, lat, source, title, details, mpls_id))
             continue
@@ -484,8 +467,8 @@ def _export_trail_lines(boundary_union):
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    stpaul_map = _load_boundary_map("stpaul")
-    mpls_map = _load_boundary_map("mpls")
+    stpaul_map = district_shapes(load_boundaries(city="stpaul"))
+    mpls_map = district_shapes(load_boundaries(city="mpls"))
     crime_sanity_buffer = unary_union(
         list(stpaul_map.values()) + list(mpls_map.values())
     ).buffer(CRIME_SANITY_BUFFER_DEG)

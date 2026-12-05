@@ -8,8 +8,7 @@ frequently overloaded/unreachable - a full pipeline build could stall for
 25-55+ minutes waiting out repeated ~120s connection timeouts across the
 ~8 OSM-based sources (schools, groceries, restaurants, healthcare, transit,
 trails, apartment buildings, and the walk-score street network), each
-queried for every district. core/overpass.py's
-mirror-fallback helper mitigated that; this module removes the live network
+queried for every district. This module removes the live network
 dependency entirely for these sources. Every query answered here is local
 CPU work over an already-downloaded file, with zero timeout risk.
 
@@ -19,8 +18,7 @@ is intentionally slower than the project's weekly refresh cadence, see
 .github/workflows/refresh-data.yml) so a scheduled run doesn't re-fetch
 270+ MB every single week.
 
-Returns element lists shaped like Overpass's `elements` array (the same
-shape core/overpass.py's fetch_overpass returns), so each cleaner's
+Returns element lists shaped like Overpass's `elements` array, so each cleaner's
 existing post-processing (tag inspection, _is_real_trail filtering, etc.)
 works unchanged - only the fetch call itself changes.
 """
@@ -34,8 +32,11 @@ import json
 import time
 from pathlib import Path
 
-import requests
 import osmium
+import pandas as pd
+import requests
+
+from core.load import resolve_boundaries, district_shapes, district_for_point
 
 CACHE_DIR = Path(__file__).parent / ".cache"
 EXTRACT_PATH = CACHE_DIR / "minnesota-latest.osm.pbf"
@@ -267,3 +268,52 @@ def query_osm(node_matcher=None, way_matcher=None, want_way_geometry=False, bbox
         tmp_path.replace(cache_path)
 
     return elements
+
+
+def osm_points_by_district(city, fetch, row_fields, columns, label, empty_error, fallback_behavior):
+    """
+    Shared body of the point-count cleaners (groceries, schools, transit...):
+    fetch OSM elements and return one row per element that falls inside a
+    district of `city`, with columns node_id, district_id plus whatever
+    row_fields(tags) returns. aggregate_by_source() then counts the rows (or
+    sums a "value" column) per district_id.
+
+    If the fetch fails, an empty frame is returned (the metric is excluded
+    from scoring) unless fallback_behavior == "strict".
+    """
+    boundaries = resolve_boundaries(city=city)
+
+    boundary_map = district_shapes(boundaries)
+
+    try:
+        elements = fetch()
+    except Exception as e:
+        if fallback_behavior == "strict":
+            raise
+        print(f"[WARNING] Overpass API fetch failed ({e}); {label} will be excluded from scoring")
+        return pd.DataFrame(columns=columns)
+
+    rows = []
+    for element in elements:
+        # ways/relations carry a "center" dict instead of lat/lon
+        lat = element.get("lat")
+        lon = element.get("lon")
+        if lat is None or lon is None:
+            center = element.get("center")
+            if not center:
+                continue
+            lat = center.get("lat")
+            lon = center.get("lon")
+        if lat is None or lon is None:
+            continue
+        district_id = district_for_point(boundary_map, lon, lat)
+        if district_id is not None:
+            rows.append({"node_id": element.get("id"), "district_id": district_id,
+                         **row_fields(element.get("tags", {}))})
+
+    points = pd.DataFrame(rows, columns=columns)
+
+    if points.empty and fallback_behavior == "strict":
+        raise ValueError(empty_error)
+
+    return points

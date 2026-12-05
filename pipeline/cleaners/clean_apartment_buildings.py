@@ -161,10 +161,7 @@ def clean_apartment_buildings(fallback_behavior="exclude_from_scoring_if_geograp
     """
     boundaries = resolve_boundaries(city=city)
 
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
+    boundary_map = district_shapes(boundaries)
 
     columns = ["id", "name", "address", "lat", "lon", "district_id"]
 

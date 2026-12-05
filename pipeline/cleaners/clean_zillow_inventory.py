@@ -112,10 +112,7 @@ def clean_zillow_inventory(fallback_behavior="exclude_from_scoring_if_geography_
         return pd.DataFrame(columns=["geoid", "district_id", "value"])
 
     boundaries = load_boundaries(city=city)
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
+    boundary_map = district_shapes(boundaries)
 
     rows = []
     for _, inv_row in inventory.iterrows():

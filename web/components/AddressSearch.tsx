@@ -43,7 +43,6 @@ const SEARCH_ERRORS: Partial<Record<SearchStatus, string>> = {
 export default function AddressSearch({ onAddressSelect, initialQuery }: AddressSearchProps) {
   const [searchInput, setSearchInput] = useState('');
   const [suggestions, setSuggestions] = useState<SearchResult[]>([]);
-  const [selectedAddress, setSelectedAddress] = useState('');
   // idle -> searching -> found | none | failed. One value instead of
   // loading + error flags, so "Searching..." and an error never show together.
   const [status, setStatus] = useState<SearchStatus>('idle');
@@ -182,7 +181,6 @@ export default function AddressSearch({ onAddressSelect, initialQuery }: Address
     latestSearch.current++;
     setStatus('idle');
     setSearchInput(result.display_name);
-    setSelectedAddress(result.display_name);
     setSuggestions([]);
 
     let { label, isNamedPlace } = shortLabel(result);

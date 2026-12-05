@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, Legend as RechartsLegend, ResponsiveContainer } from 'recharts';
+import { cityForDistrictId } from '@/lib/geo';
 
 interface DistrictSeries {
   median_home_value: (number | null)[];
@@ -25,10 +26,6 @@ interface AffordabilityTrendChartProps {
   label: string;
 }
 
-function cityForDistrict(districtId: number): 'stpaul' | 'mpls' {
-  return districtId >= 100 ? 'mpls' : 'stpaul';
-}
-
 function average(values: (number | null)[]): number | null {
   const valid = values.filter((v): v is number => v != null);
   if (valid.length === 0) return null;
@@ -43,7 +40,7 @@ export default function AffordabilityTrendChart({ districtId, field, label }: Af
   useEffect(() => {
     setChartData(null);
     setError(false);
-    const city = cityForDistrict(districtId);
+    const city = cityForDistrictId(districtId);
     fetch(`/data/affordability_timeseries_${city}.json`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((json: AffordabilityTimeSeriesFile) => {

@@ -1,5 +1,5 @@
 """
-Lightweight on-disk HTTP GET/POST cache for the data pipeline.
+Lightweight on-disk HTTP GET cache for the data pipeline.
 
 A full pipeline refresh touches Overpass, ArcGIS, Census, and CDC endpoints
 from several independent scripts (build.py, export_points.py,
@@ -17,7 +17,7 @@ real workday of iteration.
 For the "I'm testing locally and want to avoid re-fetching anything
 already on disk, at all, for as long as possible" case, set
 PIPELINE_LOCAL_CACHE=1 in the environment before running build.py /
-exports/*.py - every cached_get/cached_post call then uses a 30-day TTL
+exports/*.py - every cached_get call then uses a 30-day TTL
 regardless of what ttl_seconds it individually requested. To force one
 call fresh again without clearing the whole cache, delete its specific
 file under pipeline/core/.cache/, or clear the directory entirely.
@@ -50,7 +50,7 @@ _LOCAL_CACHE_MODE = os.environ.get("PIPELINE_LOCAL_CACHE", "").strip().lower() i
 _session = requests.Session()
 # Public data APIs (Census/TIGERweb especially) time out or 5xx now and then; one slow response
 # used to kill the whole monthly refresh. Retry connect/read failures, 429 and 5xx with backoff
-# (2s, 4s, 8s, 16s). GET only: the one POST caller (core/overpass.py) already fails over across mirrors.
+# (2s, 4s, 8s, 16s).
 _retry = Retry(
     total=4,
     backoff_factor=2,
@@ -89,7 +89,7 @@ def _cache_key(method, url, params=None, data=None):
 
 
 def cached_request(method, url, ttl_seconds=DEFAULT_TTL_SECONDS, response_type="json", **kwargs):
-    """Drop-in replacement for requests.get/requests.post that caches the
+    """Drop-in replacement for requests.get that caches the
     response on disk for ttl_seconds (bumped to LONG_TTL_SECONDS whenever
     PIPELINE_LOCAL_CACHE is set, no matter what the caller asked for).
 
@@ -142,6 +142,3 @@ def cached_request(method, url, ttl_seconds=DEFAULT_TTL_SECONDS, response_type="
 def cached_get(url, ttl_seconds=DEFAULT_TTL_SECONDS, response_type="json", **kwargs):
     return cached_request("GET", url, ttl_seconds=ttl_seconds, response_type=response_type, **kwargs)
 
-
-def cached_post(url, ttl_seconds=DEFAULT_TTL_SECONDS, response_type="json", **kwargs):
-    return cached_request("POST", url, ttl_seconds=ttl_seconds, response_type=response_type, **kwargs)

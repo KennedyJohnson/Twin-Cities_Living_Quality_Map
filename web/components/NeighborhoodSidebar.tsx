@@ -20,7 +20,7 @@ import ScoreHistoryChart from './ScoreHistoryChart';
 import TopDistrictsRanking from './TopDistrictsRanking';
 import GradeBadge, { rankAmong } from './GradeBadge';
 import CommunityNeighborhoods from './CommunityNeighborhoods';
-import { percentileRank, getLetterGrade } from '@/lib/letterGrade';
+import { percentileRank } from '@/lib/letterGrade';
 import { loadNeighborhoodData } from '@/lib/loadNeighborhoodData';
 import { cityForDistrictId } from '@/lib/geo';
 import type { ListingPrefs } from '@/lib/listingLinks';

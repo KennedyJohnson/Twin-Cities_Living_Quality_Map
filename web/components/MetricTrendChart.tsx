@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { LineChart, Line, XAxis, YAxis, Tooltip, Legend as RechartsLegend, ResponsiveContainer } from 'recharts';
+import { cityForDistrictId } from '@/lib/geo';
 
 interface DistrictSeries {
   years: number[];
@@ -22,10 +23,6 @@ interface MetricTrendChartProps {
 const MIN_YEAR = 2015;
 const CURRENT_YEAR = new Date().getFullYear();
 
-function cityForDistrict(districtId: number): 'stpaul' | 'mpls' {
-  return districtId >= 100 ? 'mpls' : 'stpaul';
-}
-
 function average(values: number[]): number | null {
   if (values.length === 0) return null;
   return Math.round((values.reduce((s, v) => s + v, 0) / values.length) * 10) / 10;
@@ -38,7 +35,7 @@ export default function MetricTrendChart({ districtId, trendKey, label }: Metric
   useEffect(() => {
     setChartData(null);
     setError(false);
-    const city = cityForDistrict(districtId);
+    const city = cityForDistrictId(districtId);
     fetch(`/data/timeseries_${city}.json`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((json: TimeSeriesFile) => {

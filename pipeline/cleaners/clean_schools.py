@@ -12,13 +12,7 @@ from pathlib import Path as _BootstrapPath
 sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 
-from core.osm_extract import query_osm
-import pandas as pd
-from pathlib import Path
-from core.load import resolve_boundaries
-from shapely.geometry import Point, shape
-
-PIPELINE_DIR = Path(__file__).resolve().parent.parent
+from core.osm_extract import query_osm, osm_points_by_district
 
 
 def _is_school_node(tags):
@@ -46,55 +40,13 @@ def clean_schools(fallback_behavior="exclude_from_scoring_if_geography_fails", c
         (one row per school found inside a zone; aggregate_by_source()
         counts rows per district_id since there is no "value" column)
     """
-    boundaries = resolve_boundaries(city=city)
+    return osm_points_by_district(
+        city, _fetch_nodes, lambda tags: {"kind": tags.get("amenity", "school")},
+        columns=["node_id", "district_id", "kind"],
+        label="schools", empty_error="No school data could be joined to districts",
+        fallback_behavior=fallback_behavior,
+    )
 
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
-
-    try:
-        elements = _fetch_nodes()
-    except Exception as e:
-        if fallback_behavior == "strict":
-            raise
-        print(f"[WARNING] Overpass API fetch failed ({e}); schools will be excluded from scoring")
-        return pd.DataFrame(columns=["node_id", "district_id", "kind"])
-
-    rows = []
-    for element in elements:
-        # ways queried with "out center" carry a "center" dict instead of lat/lon
-        lat = element.get("lat")
-        lon = element.get("lon")
-        if lat is None or lon is None:
-            center = element.get("center")
-            if not center:
-                continue
-            lat = center.get("lat")
-            lon = center.get("lon")
-        if lat is None or lon is None:
-            continue
-        point = Point(lon, lat)
-
-        tags = element.get("tags", {})
-        kind = tags.get("amenity", "school")
-
-        for district_id, polygon in boundary_map.items():
-            if not polygon.contains(point):
-                continue
-            rows.append({
-                "node_id": element.get("id"),
-                "district_id": district_id,
-                "kind": kind
-            })
-            break
-
-    schools = pd.DataFrame(rows, columns=["node_id", "district_id", "kind"])
-
-    if schools.empty and fallback_behavior == "strict":
-        raise ValueError("No school data could be joined to districts")
-
-    return schools
 
 if __name__ == "__main__":
     cleaned = clean_schools()

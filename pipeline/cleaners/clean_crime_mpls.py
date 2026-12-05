@@ -11,7 +11,7 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 import json
 import pandas as pd
 from pathlib import Path
-from core.load import _fetch_arcgis_paginated
+from core.load import fetch_arcgis_points, assign_mpls_districts
 from core.date_window import filter_recent_years
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
@@ -19,39 +19,6 @@ MPLS_SOURCES = json.loads((PIPELINE_DIR / "config" / "mpls_sources.json").read_t
 CROSSWALK_FILE = PIPELINE_DIR / "config" / "mpls_neighborhood_to_community.json"
 
 FEATURE_SERVER = MPLS_SOURCES["crime"]["featureServer"]
-
-COMMUNITY_TO_DISTRICT_ID = {
-    "Calhoun Isle": 101,
-    "Camden": 102,
-    "Central": 103,
-    "Longfellow": 104,
-    "Near North": 105,
-    "Nokomis": 106,
-    "Northeast": 107,
-    "Phillips": 108,
-    "Powderhorn": 109,
-    "Southwest": 110,
-    "University": 111,
-}
-
-
-def _fetch_all_features(out_fields="Neighborhood,Offense_Category,Occurred_Date,Offense,Address,Precinct"):
-    # _fetch_arcgis_paginated requests outSR=4326 (WGS84), so geometry comes
-    # back as lon/lat directly - no manual Web Mercator conversion needed.
-    # It also doesn't stop early on a short page (some FeatureServers cap
-    # responses below the requested page size regardless), unlike the old
-    # hand-rolled loop here that silently truncated on any such cap.
-    df = _fetch_arcgis_paginated(FEATURE_SERVER, out_fields=out_fields)
-    features = []
-    for _, row in df.iterrows():
-        attrs = row.drop(labels=["geometry"], errors="ignore").to_dict()
-        geom = row.get("geometry")
-        if isinstance(geom, dict) and "x" in geom and "y" in geom:
-            attrs["longitude"] = geom["x"]
-            attrs["latitude"] = geom["y"]
-        features.append(attrs)
-    return features
-
 
 EXCLUDED_OFFENSE_CATEGORIES = {
     "Subset of NIBRS Assault Offenses",
@@ -69,7 +36,9 @@ def clean_crime_mpls(crosswalk_file=CROSSWALK_FILE):
     Returns:
         DataFrame with columns: district_id, offense_category, occurred_date
     """
-    features = _fetch_all_features()
+    features = fetch_arcgis_points(
+        FEATURE_SERVER, out_fields="Neighborhood,Offense_Category,Occurred_Date,Offense,Address,Precinct"
+    )
     crime = pd.DataFrame(features)
     # Drop categories that aren't distinct reported offenses (2026-09 audit):
     # the "Subset of NIBRS ..." rows (domestic aggravated assault,
@@ -92,19 +61,7 @@ def clean_crime_mpls(crosswalk_file=CROSSWALK_FILE):
         "Precinct": "precinct",
     })
 
-    crosswalk = json.loads(Path(crosswalk_file).read_text())
-    crime["community_name"] = crime["Neighborhood"].map(
-        lambda x: crosswalk.get(str(x).strip())
-    )
-
-    before_filter = len(crime)
-    crime = crime.dropna(subset=["community_name"])
-    after_filter = len(crime)
-    filtered_count = before_filter - after_filter
-    if filtered_count > 0:
-        print(f"[WARNING] Filtered {filtered_count} MPLS crime records with unmapped neighborhoods")
-
-    crime["district_id"] = crime["community_name"].map(COMMUNITY_TO_DISTRICT_ID)
+    crime = assign_mpls_districts(crime, "Neighborhood", crosswalk_file, "crime")
 
     # Restricted to a shared recent-years window so this compares fairly
     # against St. Paul's longer crime history - see core/date_window.py.
