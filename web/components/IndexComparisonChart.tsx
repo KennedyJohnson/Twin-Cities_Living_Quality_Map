@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend as RechartsLegend, ResponsiveContainer } from 'recharts';
 import { loadNeighborhoodData } from '@/lib/loadNeighborhoodData';
+import { cityForDistrictId } from '@/lib/geo';
 import type { Neighborhood } from '@/types/neighborhood';
 
 type IndexKey = 'safety' | 'opportunity' | 'amenities' | 'transportation' | 'affordability';
@@ -10,10 +11,6 @@ type IndexKey = 'safety' | 'opportunity' | 'amenities' | 'transportation' | 'aff
 interface IndexComparisonChartProps {
   district: Neighborhood;
   onSelectIndex?: (key: IndexKey) => void;
-}
-
-function cityForDistrict(district: Neighborhood): 'stpaul' | 'mpls' {
-  return district.district_id >= 100 ? 'mpls' : 'stpaul';
 }
 
 type Averages = {
@@ -35,7 +32,7 @@ export default function IndexComparisonChart({ district, onSelectIndex }: IndexC
   >(null);
 
   useEffect(() => {
-    const city = cityForDistrict(district);
+    const city = cityForDistrictId(district.district_id);
     const cacheKey = `${city}:${district.district_id}`;
 
     const buildRows = (averages: Averages) => {
