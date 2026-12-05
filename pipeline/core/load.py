@@ -14,6 +14,8 @@ import json
 from pathlib import Path
 import os
 
+from shapely.geometry import Point, shape
+
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 REPO_DIR = PIPELINE_DIR.parent
 
@@ -513,6 +515,20 @@ def load_boundaries(city="stpaul"):
 def resolve_boundaries(city="stpaul"):
     """Return the district boundary GeoJSON that cleaners spatially join against."""
     return load_boundaries(city=city)
+
+
+def district_shapes(boundaries):
+    """{district_id: shapely geometry} for a district boundary GeoJSON."""
+    return {feature["properties"]["district_id"]: shape(feature["geometry"]) for feature in boundaries["features"]}
+
+
+def district_for_point(district_map, lon, lat):
+    """district_id of the first district in district_map containing (lon, lat), or None."""
+    point = Point(lon, lat)
+    for district_id, polygon in district_map.items():
+        if polygon.contains(point):
+            return district_id
+    return None
 
 
 def load_crosswalk(crosswalk_file):

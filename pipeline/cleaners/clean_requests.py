@@ -40,19 +40,12 @@ def clean_requests():
     requests = requests.dropna(subset=["Latitude", "Longtitude"])
 
     # Build boundary lookup: district_id -> polygon
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        geom = shape(feature["geometry"])
-        boundary_map[district_id] = geom
+    boundary_map = district_shapes(boundaries)
 
     # Spatial join: for each request, find which district polygon contains it
     def find_district(row):
         try:
-            point = Point(row["Longtitude"], row["Latitude"])
-            for district_id, polygon in boundary_map.items():
-                if polygon.contains(point):
-                    return district_id
+            return district_for_point(boundary_map, row["Longtitude"], row["Latitude"])
         except:
             pass
         return None

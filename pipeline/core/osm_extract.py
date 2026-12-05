@@ -35,9 +35,8 @@ from pathlib import Path
 import osmium
 import pandas as pd
 import requests
-from shapely.geometry import Point, shape
 
-from core.load import resolve_boundaries
+from core.load import resolve_boundaries, district_shapes, district_for_point
 
 CACHE_DIR = Path(__file__).parent / ".cache"
 EXTRACT_PATH = CACHE_DIR / "minnesota-latest.osm.pbf"
@@ -284,10 +283,7 @@ def osm_points_by_district(city, fetch, row_fields, columns, label, empty_error,
     """
     boundaries = resolve_boundaries(city=city)
 
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
+    boundary_map = district_shapes(boundaries)
 
     try:
         elements = fetch()
@@ -310,13 +306,10 @@ def osm_points_by_district(city, fetch, row_fields, columns, label, empty_error,
             lon = center.get("lon")
         if lat is None or lon is None:
             continue
-        point = Point(lon, lat)
-
-        for district_id, polygon in boundary_map.items():
-            if polygon.contains(point):
-                rows.append({"node_id": element.get("id"), "district_id": district_id,
-                             **row_fields(element.get("tags", {}))})
-                break
+        district_id = district_for_point(boundary_map, lon, lat)
+        if district_id is not None:
+            rows.append({"node_id": element.get("id"), "district_id": district_id,
+                         **row_fields(element.get("tags", {}))})
 
     points = pd.DataFrame(rows, columns=columns)
 

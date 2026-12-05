@@ -169,17 +169,11 @@ def clean_requests_mpls():
     svc["longitude"] = lonlat.map(lambda t: t[0])
     svc["latitude"] = lonlat.map(lambda t: t[1])
 
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
+    boundary_map = district_shapes(boundaries)
 
     def find_district(row):
         try:
-            point = Point(row["longitude"], row["latitude"])
-            for district_id, polygon in boundary_map.items():
-                if polygon.contains(point):
-                    return district_id
+            return district_for_point(boundary_map, row["longitude"], row["latitude"])
         except Exception:
             pass
         return None

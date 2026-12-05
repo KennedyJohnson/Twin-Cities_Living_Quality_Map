@@ -57,19 +57,12 @@ def clean_housing(fallback_behavior="exclude_from_scoring_if_geography_fails"):
         housing = housing.dropna(subset=[lat_col, lon_col])
 
         # Build boundary lookup
-        boundary_map = {}
-        for feature in boundaries["features"]:
-            district_id = feature["properties"]["district_id"]
-            geom = shape(feature["geometry"])
-            boundary_map[district_id] = geom
+        boundary_map = district_shapes(boundaries)
 
         # Spatial join
         def find_district(row):
             try:
-                point = Point(row[lon_col], row[lat_col])
-                for district_id, polygon in boundary_map.items():
-                    if polygon.contains(point):
-                        return district_id
+                return district_for_point(boundary_map, row[lon_col], row[lat_col])
             except:
                 pass
             return None
@@ -83,19 +76,12 @@ def clean_housing(fallback_behavior="exclude_from_scoring_if_geography_fails"):
         # X/Y are EPSG:3857 (Web Mercator) meters; convert to lon/lat before joining
         housing = housing.dropna(subset=["X", "Y"])
 
-        boundary_map = {}
-        for feature in boundaries["features"]:
-            district_id = feature["properties"]["district_id"]
-            geom = shape(feature["geometry"])
-            boundary_map[district_id] = geom
+        boundary_map = district_shapes(boundaries)
 
         def find_district(row):
             try:
                 lon, lat = _web_mercator_to_lonlat(row["X"], row["Y"])
-                point = Point(lon, lat)
-                for district_id, polygon in boundary_map.items():
-                    if polygon.contains(point):
-                        return district_id
+                return district_for_point(boundary_map, lon, lat)
             except:
                 pass
             return None

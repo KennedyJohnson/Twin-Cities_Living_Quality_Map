@@ -99,17 +99,10 @@ def clean_disaster_risk(fallback_behavior="exclude_from_scoring_if_geography_fai
     tracts["risk_weighted_count"] = tracts["risk_score"] * tracts["population"] / 100
 
     boundaries = resolve_boundaries(city=city)
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
+    boundary_map = district_shapes(boundaries)
 
     def find_district(row):
-        point = Point(row["lon"], row["lat"])
-        for district_id, polygon in boundary_map.items():
-            if polygon.contains(point):
-                return district_id
-        return None
+        return district_for_point(boundary_map, row["lon"], row["lat"])
 
     tracts["district_id"] = tracts.apply(find_district, axis=1)
     tracts = tracts.dropna(subset=["district_id"])
