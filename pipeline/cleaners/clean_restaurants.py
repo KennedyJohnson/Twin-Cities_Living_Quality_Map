@@ -14,13 +14,7 @@ from pathlib import Path as _BootstrapPath
 sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 
-from core.osm_extract import query_osm
-import pandas as pd
-from pathlib import Path
-from core.load import resolve_boundaries
-from shapely.geometry import Point, shape
-
-PIPELINE_DIR = Path(__file__).resolve().parent.parent
+from core.osm_extract import query_osm, osm_points_by_district
 
 _RESTAURANT_NODE_AMENITIES = {"restaurant", "bar", "pub", "cafe", "fast_food"}
 
@@ -51,55 +45,12 @@ def clean_restaurants(fallback_behavior="exclude_from_scoring_if_geography_fails
         (one row per venue found inside a zone; aggregate_by_source()
         counts rows per district_id since there is no "value" column)
     """
-    boundaries = resolve_boundaries(city=city)
-
-    boundary_map = {}
-    for feature in boundaries["features"]:
-        district_id = feature["properties"]["district_id"]
-        boundary_map[district_id] = shape(feature["geometry"])
-
-    try:
-        elements = _fetch_nodes()
-    except Exception as e:
-        if fallback_behavior == "strict":
-            raise
-        print(f"[WARNING] Overpass API fetch failed ({e}); restaurants will be excluded from scoring")
-        return pd.DataFrame(columns=["node_id", "district_id", "name"])
-
-    rows = []
-    for element in elements:
-        # ways queried with "out center" carry a "center" dict instead of lat/lon
-        lat = element.get("lat")
-        lon = element.get("lon")
-        if lat is None or lon is None:
-            center = element.get("center")
-            if not center:
-                continue
-            lat = center.get("lat")
-            lon = center.get("lon")
-        if lat is None or lon is None:
-            continue
-        point = Point(lon, lat)
-
-        tags = element.get("tags", {})
-        name = tags.get("name", "Restaurant")
-
-        for district_id, polygon in boundary_map.items():
-            if not polygon.contains(point):
-                continue
-            rows.append({
-                "node_id": element.get("id"),
-                "district_id": district_id,
-                "name": name
-            })
-            break
-
-    restaurants = pd.DataFrame(rows, columns=["node_id", "district_id", "name"])
-
-    if restaurants.empty and fallback_behavior == "strict":
-        raise ValueError("No restaurant/bar data could be joined to districts")
-
-    return restaurants
+    return osm_points_by_district(
+        city, _fetch_nodes, lambda tags: {"name": tags.get("name", "Restaurant")},
+        columns=["node_id", "district_id", "name"],
+        label="restaurants", empty_error="No restaurant/bar data could be joined to districts",
+        fallback_behavior=fallback_behavior,
+    )
 
 
 if __name__ == "__main__":
