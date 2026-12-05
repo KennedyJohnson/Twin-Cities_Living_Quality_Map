@@ -136,6 +136,63 @@ def _fetch_arcgis_paginated(feature_server_url, page_size=2000, timeout=60, wher
 
     return pd.DataFrame(all_features) if all_features else pd.DataFrame()
 
+
+def fetch_arcgis_points(feature_server_url, **kwargs):
+    """
+    _fetch_arcgis_paginated() rows as plain dicts, with each point geometry
+    flattened into "longitude"/"latitude" keys. Geometry already comes back
+    as WGS84 lon/lat (outSR=4326), and the paginator doesn't stop early on a
+    short page (some FeatureServers cap responses below the requested page
+    size), unlike the hand-rolled loops the Minneapolis cleaners used to have.
+    """
+    df = _fetch_arcgis_paginated(feature_server_url, **kwargs)
+    features = []
+    for _, row in df.iterrows():
+        attrs = row.drop(labels=["geometry"], errors="ignore").to_dict()
+        geom = row.get("geometry")
+        if isinstance(geom, dict) and "x" in geom and "y" in geom:
+            attrs["longitude"] = geom["x"]
+            attrs["latitude"] = geom["y"]
+        features.append(attrs)
+    return features
+
+
+# Minneapolis community name -> fixed district_id (101-111).
+MPLS_COMMUNITY_TO_DISTRICT_ID = {
+    "Calhoun Isle": 101,
+    "Camden": 102,
+    "Central": 103,
+    "Longfellow": 104,
+    "Near North": 105,
+    "Nokomis": 106,
+    "Northeast": 107,
+    "Phillips": 108,
+    "Powderhorn": 109,
+    "Southwest": 110,
+    "University": 111,
+}
+
+
+def assign_mpls_districts(df, neighborhood_col, crosswalk_file, label):
+    """
+    Map each row's Minneapolis neighborhood (df[neighborhood_col]) to its
+    community via the neighborhood->community crosswalk, drop rows that don't
+    map (with a warning naming `label`), and add district_id.
+    """
+    crosswalk = json.loads(Path(crosswalk_file).read_text())
+    df["community_name"] = df[neighborhood_col].map(
+        lambda x: crosswalk.get(str(x).strip())
+    )
+
+    before_filter = len(df)
+    df = df.dropna(subset=["community_name"])
+    filtered_count = before_filter - len(df)
+    if filtered_count > 0:
+        print(f"[WARNING] Filtered {filtered_count} MPLS {label} records with unmapped neighborhoods")
+
+    df["district_id"] = df["community_name"].map(MPLS_COMMUNITY_TO_DISTRICT_ID)
+    return df
+
 # St. Paul ArcGIS FeatureServer configuration
 STPAUL_ARCGIS_SERVICES = {
     "crime": "https://services1.arcgis.com/9meaaHE3uiba0zr8/arcgis/rest/services/Crime_Incident_Report_-_Dataset/FeatureServer/0",
@@ -414,15 +471,9 @@ def load_boundaries(city="stpaul"):
 
             if city == "mpls":
                 # Minneapolis communities - map name to fixed ID (101-111)
-                community_to_id = {
-                    "Calhoun Isle": 101, "Camden": 102, "Central": 103,
-                    "Longfellow": 104, "Near North": 105, "Nokomis": 106,
-                    "Northeast": 107, "Phillips": 108, "Powderhorn": 109,
-                    "Southwest": 110, "University": 111,
-                }
                 for feature in boundaries["features"]:
                     comm_name = feature["properties"].get("CommName")
-                    feature["properties"]["district_id"] = community_to_id.get(comm_name)
+                    feature["properties"]["district_id"] = MPLS_COMMUNITY_TO_DISTRICT_ID.get(comm_name)
             else:
                 # St. Paul District Councils - real field is "districtnumber" (1-17)
                 if "districtnumber" in first_props:
