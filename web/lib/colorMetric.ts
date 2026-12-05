@@ -112,13 +112,3 @@ export function rankValue(
   if (v == null || Number.isNaN(v)) return null;
   return COLOR_METRICS[metric].higherIsBetter ? v : -v;
 }
-
-export function rawValue(
-  data: ColorMetricData | null,
-  kind: 'district',
-  districtId: number,
-  metric: ColorMetricKey
-): number | null {
-  const v = data?.[kind]?.[String(districtId)]?.[metric];
-  return v == null || Number.isNaN(v) ? null : v;
-}

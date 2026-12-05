@@ -51,11 +51,6 @@ export interface TractAffordabilityRow {
   homeownership_rate: number | null;
 }
 
-export interface TractsAffordabilityFile {
-  acs_year: number;
-  tracts: TractAffordabilityRow[];
-}
-
 export interface PointEntry {
   source: string;
   latlng: L.LatLng;

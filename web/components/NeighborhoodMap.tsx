@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, GeoJSON, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { percentileRank, getLetterGrade, gradeColor, LetterGrade } from '@/lib/letterGrade';
-import { loadNeighborhoodData, getNeighborhoodMap } from '@/lib/loadNeighborhoodData';
+import { getNeighborhoodMap } from '@/lib/loadNeighborhoodData';
 import { POINT_LAYER_COLORS, POINT_LAYER_LABELS, POINT_LAYER_ICONS, CANVAS_MARKER_THRESHOLD } from '@/lib/pointLayerColors';
 import { resolveScore, ScoreMetricKey, MatchWeights } from '@/lib/scoreMetric';
 import { ColorMetricKey, ColorMetricData, loadColorMetricData, rankValue } from '@/lib/colorMetric';

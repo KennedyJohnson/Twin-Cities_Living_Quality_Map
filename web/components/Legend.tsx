@@ -22,8 +22,6 @@ interface LegendProps {
   onClickGrade?: (grade: LetterGrade) => void;
 }
 
-const POINT_LAYER_FILES = ['/data/points_stpaul.json', '/data/points_mpls.json'];
-
 export default function Legend({
   scoreMetric = 'health_score',
   colorMetric = null,
@@ -38,25 +36,6 @@ export default function Legend({
   pinnedGrade = null,
   onClickGrade,
 }: LegendProps) {
-  // Source -> feature count, so the swatch below can match how NeighborhoodMap
-  // actually renders each source: a plain dot for a high-volume layer
-  // (canvas circle markers), the emoji pin otherwise.
-  const [sourceCounts, setSourceCounts] = useState<Record<string, number>>({});
-
-  useEffect(() => {
-    Promise.all(POINT_LAYER_FILES.map((url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
-      .then((results) => {
-        const counts: Record<string, number> = {};
-        for (const geojson of results) {
-          for (const feature of geojson?.features || []) {
-            const source = feature.properties?.source || 'other';
-            counts[source] = (counts[source] || 0) + 1;
-          }
-        }
-        setSourceCounts(counts);
-      });
-  }, []);
-
   // Map fills are colored by discrete letter-grade band (same as the grade
   // badges), not a continuous gradient - a continuous scale bunched A and B
   // districts into near-identical dark shades since both sit at the high end

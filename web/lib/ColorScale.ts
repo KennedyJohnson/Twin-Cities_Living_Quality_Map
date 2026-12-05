@@ -54,16 +54,3 @@ export function getHealthScoreColor(score: number, min: number = 0, max: number 
   const color = interpolateColor(PURPLE_STOPS[idx], PURPLE_STOPS[idx + 1], localT);
   return rgbToHex(color[0], color[1], color[2]);
 }
-
-export function getLegendColors(min: number = 0, max: number = 100, steps: number = 7): Array<{ value: number; color: string; label: string }> {
-  const swatches = [];
-  for (let i = 0; i < steps; i++) {
-    const value = min + (max - min) * (i / (steps - 1));
-    swatches.push({
-      value,
-      color: getHealthScoreColor(value, min, max),
-      label: `${Math.round(value)}`,
-    });
-  }
-  return swatches;
-}
