@@ -40,11 +40,6 @@ MIN_YEAR = 2005
 MAX_YEAR = 2026
 
 
-def _years_from_string_dates(series):
-    dates = pd.to_datetime(series, errors="coerce")
-    return dates.dt.year
-
-
 def _years_from_epoch_ms(series):
     numeric = pd.to_numeric(series, errors="coerce")
     dates = pd.to_datetime(numeric, unit="ms", errors="coerce", utc=True)

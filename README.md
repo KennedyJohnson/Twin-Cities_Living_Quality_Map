@@ -152,7 +152,7 @@ Twin Cities Living Quality Map
 │   ├── cleaners/                (clean_*.py - standardize, geocode, join to districts, one file per source)
 │   ├── core/                    (load.py, aggregate.py, health_score.py, walk_score.py, radius_score.py, osm_extract.py, date_window.py, http_cache.py)
 │   ├── exports/                 (export_all.py, export_points.py, export_affordability*.py, export_timeseries.py, export_radius_baseline.py, export_place_index.py)
-│   ├── diagnostics/             (diagnostic_geography.py, verify_crosswalk.py, discover_socrata_ids.py - standalone dev utilities)
+│   ├── diagnostics/             (diagnostic_geography.py, verify_crosswalk.py - standalone dev utilities)
 │   ├── config/                  (sources.json, sources_mpls.json, weights.json, mpls_neighborhood_to_community.json, stpaul_sources.json)
 │   ├── boundaries/, crosswalks/, data/ (raw boundary GeoJSON, geo crosswalks, population CSVs; /data/ is optional fallback)
 │   └── tests/                   (pytest unit tests for the scoring math)

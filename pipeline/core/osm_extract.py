@@ -8,8 +8,7 @@ frequently overloaded/unreachable - a full pipeline build could stall for
 25-55+ minutes waiting out repeated ~120s connection timeouts across the
 ~8 OSM-based sources (schools, groceries, restaurants, healthcare, transit,
 trails, apartment buildings, and the walk-score street network), each
-queried for every district. core/overpass.py's
-mirror-fallback helper mitigated that; this module removes the live network
+queried for every district. This module removes the live network
 dependency entirely for these sources. Every query answered here is local
 CPU work over an already-downloaded file, with zero timeout risk.
 
@@ -19,8 +18,7 @@ is intentionally slower than the project's weekly refresh cadence, see
 .github/workflows/refresh-data.yml) so a scheduled run doesn't re-fetch
 270+ MB every single week.
 
-Returns element lists shaped like Overpass's `elements` array (the same
-shape core/overpass.py's fetch_overpass returns), so each cleaner's
+Returns element lists shaped like Overpass's `elements` array, so each cleaner's
 existing post-processing (tag inspection, _is_real_trail filtering, etc.)
 works unchanged - only the fetch call itself changes.
 """
