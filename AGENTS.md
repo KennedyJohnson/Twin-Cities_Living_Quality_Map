@@ -3,7 +3,7 @@
 Scores St. Paul's 17 districts + Minneapolis's 11 communities (and any 1-mile radius) 0-100. Python pipeline (`pipeline/`) → JSON in `web/public/data/` → Next.js + TypeScript (`web/`) on Cloudflare Workers via OpenNext. Not GitHub Pages.
 
 ## Commands
-- Pipeline tests (no network/key): `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/pipeline && python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pytest tests/ -q`
+- Pipeline tests (no network/key): `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/pipeline && .venv/bin/python -m pytest tests/ -q` (venv missing? `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`)
 - Web checks: `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/web && npm ci && npm run lint && npm run build && npx playwright test` (`npx playwright install chromium` if missing). Lint baseline: 0 errors, 36 warnings.
 - Dev server: `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/web && npm run dev` → http://localhost:3000
 - Visual check: `mobile-check http://localhost:3000`
