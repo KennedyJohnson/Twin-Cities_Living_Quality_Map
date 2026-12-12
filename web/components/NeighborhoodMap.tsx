@@ -215,6 +215,11 @@ interface NeighborhoodMapProps {
   highlightedGrade?: LetterGrade | null;
 }
 
+// The overlay files are split by city, not by source, so one visible source is
+// enough to need the whole set.
+const anyPointLayerVisible = (hidden?: Set<string>) =>
+  Object.keys(POINT_LAYER_LABELS).some((source) => !(hidden?.has(source) ?? false));
+
 const MISSING_METRIC_COLOR = '#c8c8c8';
 
 // Score used for coloring/ranking a district: the raw Census metric
@@ -334,6 +339,10 @@ function MapContent({
   const compareDistrictRef = useRef<Neighborhood | null>(compareDistrict);
   const searchMarkerPropRef = useRef<{ lat: number; lon: number; label: string; address?: string } | null | undefined>(searchMarker);
   const hiddenSourcesRef = useRef<Set<string>>(hiddenSources ?? new Set());
+  // The overlay files load on demand (first time a layer is switched on), so the
+  // loader is kept in a ref for the hiddenSources effect to call.
+  const loadOverlaysRef = useRef<null | (() => Promise<void>)>(null);
+  const overlaysStartedRef = useRef(false);
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
   // Held in a ref (like every other callback prop here) so the big map-loading
@@ -510,6 +519,10 @@ function MapContent({
     hiddenSourcesRef.current = hiddenSources ?? new Set();
     renderAllLabels();
     renderTrails();
+    // Turning a point/line layer on is what triggers its first download (see loadOverlays).
+    if (anyPointLayerVisible(hiddenSources) && !overlaysStartedRef.current) {
+      loadOverlaysRef.current?.().catch((err) => console.error('Failed to load map overlays:', err));
+    }
   }, [hiddenSources]);
 
 
@@ -844,123 +857,74 @@ function MapContent({
         })();
 
         // The map itself (boundaries, districts, outlines) is fully usable at
-        // this point - clear the spinner here instead of waiting on the much
-        // larger point/line overlay files below (~12MB combined), which are
-        // all hidden by default anyway (see page.tsx's initial hiddenSources)
-        // and load in the background instead of blocking perceived load time.
+        // this point, so clear the spinner here. The point/line overlay files
+        // (~12MB combined) are not fetched at all yet - see loadOverlays below.
         setIsLoading(false);
 
-        // Load point/line data-source layers (crime, permits, requests,
-        // housing, transit, schools, trails) as toggleable overlays.
-        // Fetched in parallel (not one-by-one) since these are independent
-        // files - network latency no longer stacks up across all of them.
-        const overlays: Record<string, L.Layer> = {};
-        labelEntriesRef.current = {};
-        labelGroupsRef.current = {};
-        trailEntriesRef.current = [];
-        const fetchedLayerFiles = await Promise.all(
-          POINT_LAYER_FILES.map(async ({ url }) => {
+        // Load point/line data-source layers (crime, crashes, transit, schools,
+        // trails) as toggleable overlays. They all start hidden (see page.tsx's
+        // initial hiddenSources), so the ~12MB of files is fetched the first time
+        // a visitor turns one on, not on every page load.
+        const loadOverlays = async () => {
+          // Single-shot: the initial call and the legend toggle can both reach this.
+          if (overlaysStartedRef.current) return;
+          overlaysStartedRef.current = true;
+          const overlays: Record<string, L.Layer> = {};
+          labelEntriesRef.current = {};
+          labelGroupsRef.current = {};
+          trailEntriesRef.current = [];
+          const fetchedLayerFiles = await Promise.all(
+            POINT_LAYER_FILES.map(async ({ url }) => {
+              try {
+                const resp = await fetch(url);
+                if (!resp.ok) return null;
+                return { url, geojson: await resp.json() };
+              } catch (err) {
+                console.error(`Failed to load point layer ${url}:`, err);
+                return null;
+              }
+            })
+          );
+          // Yield to the browser between chunks below (instead of building all
+          // ~12MB of markers across every file in one uninterrupted synchronous
+          // pass) so the main thread stays responsive - otherwise the map
+          // looks loaded (isLoading already cleared above) but freezes for a
+          // beat before it responds to clicks/drags.
+          const yieldToBrowser = () =>
+            new Promise<void>((resolve) => (window.requestIdleCallback ?? window.requestAnimationFrame)(() => resolve()));
+
+          for (const fetched of fetchedLayerFiles) {
+            if (!fetched || cancelled) continue;
+            const { url, geojson } = fetched;
             try {
-              const resp = await fetch(url);
-              if (!resp.ok) return null;
-              return { url, geojson: await resp.json() };
-            } catch (err) {
-              console.error(`Failed to load point layer ${url}:`, err);
-              return null;
-            }
-          })
-        );
-        // Yield to the browser between chunks below (instead of building all
-        // ~12MB of markers across every file in one uninterrupted synchronous
-        // pass) so the main thread stays responsive - otherwise the map
-        // looks loaded (isLoading already cleared above) but freezes for a
-        // beat before it responds to clicks/drags.
-        const yieldToBrowser = () =>
-          new Promise<void>((resolve) => (window.requestIdleCallback ?? window.requestAnimationFrame)(() => resolve()));
+              const bySource: Record<string, any[]> = {};
+              for (const feature of geojson.features || []) {
+                const source = feature.properties?.source || 'other';
+                (bySource[source] = bySource[source] || []).push(feature);
+              }
 
-        for (const fetched of fetchedLayerFiles) {
-          if (!fetched || cancelled) continue;
-          const { url, geojson } = fetched;
-          try {
-            const bySource: Record<string, any[]> = {};
-            for (const feature of geojson.features || []) {
-              const source = feature.properties?.source || 'other';
-              (bySource[source] = bySource[source] || []).push(feature);
-            }
+              for (const [source, features] of Object.entries(bySource)) {
+                await yieldToBrowser();
+                if (cancelled) break;
+                const color = POINT_LAYER_COLORS[source] || '#666';
+                const label = POINT_LAYER_LABELS[source] || source;
+                const isLines = features[0]?.geometry?.type === 'LineString';
 
-            for (const [source, features] of Object.entries(bySource)) {
-              await yieldToBrowser();
-              if (cancelled) break;
-              const color = POINT_LAYER_COLORS[source] || '#666';
-              const label = POINT_LAYER_LABELS[source] || source;
-              const isLines = features[0]?.geometry?.type === 'LineString';
-
-              if (isLines) {
-                // Trails/paths: individual polylines (no clustering), kept
-                // in trailEntriesRef so renderTrails() can filter each one
-                // to the search radius when a place is selected.
-                if (!trailGroupRef.current) {
-                  trailGroupRef.current = L.layerGroup().addTo(map);
-                  overlays[label] = trailGroupRef.current;
-                } else if (!overlays[label]) {
-                  overlays[label] = trailGroupRef.current;
-                }
-                for (const feature of features) {
-                  const coords = (feature.geometry?.coordinates || []) as [number, number][];
-                  if (coords.length < 2) continue;
-                  const latlngs = coords.map(([lon, lat]) => L.latLng(lat, lon));
-                  const polyline = L.polyline(latlngs, { color, weight: 2, opacity: 0.6 });
-                  const featLabel = feature.properties?.label || source;
-                  const details = feature.properties?.details as Record<string, string | number> | undefined;
-                  let html = `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(String(featLabel))}</div>`;
-                  if (details && Object.keys(details).length > 0) {
-                    html += '<table style="font-size:12px;">';
-                    for (const [key, value] of Object.entries(details)) {
-                      html += `<tr><td style="color:#666;padding-right:8px;vertical-align:top;">${escapeHtml(key)}</td><td>${escapeHtml(String(value))}</td></tr>`;
-                    }
-                    html += '</table>';
+                if (isLines) {
+                  // Trails/paths: individual polylines (no clustering), kept
+                  // in trailEntriesRef so renderTrails() can filter each one
+                  // to the search radius when a place is selected.
+                  if (!trailGroupRef.current) {
+                    trailGroupRef.current = L.layerGroup().addTo(map);
+                    overlays[label] = trailGroupRef.current;
+                  } else if (!overlays[label]) {
+                    overlays[label] = trailGroupRef.current;
                   }
-                  polyline.bindPopup(html, { maxWidth: 280 });
-                  trailEntriesRef.current.push({ layer: polyline, latlngs, source });
-                }
-                continue;
-              }
-
-              // Point sources: collect markers per label now; renderAllLabels()
-              // decides, per zoom level, which local groups exceed
-              // CLUSTER_MIN_COUNT and should bundle into a cluster bubble.
-              const emoji = POINT_LAYER_ICONS[source] || '📍';
-              const icon = makeMarkerIcon(color, emoji);
-              const useCanvas = features.length > CANVAS_MARKER_THRESHOLD;
-              if (useCanvas && !canvasRendererRef.current) {
-                // Default renderer pane is 'overlayPane', shared with the
-                // district polygons - same-pane stacking let clicks fall
-                // through to the polygon underneath instead of the marker.
-                // 'markerPane' sits above it (same pane the old divIcon
-                // markers used), so canvas markers win clicks again.
-                canvasRendererRef.current = L.canvas({ padding: 0.5, pane: 'markerPane' });
-              }
-              const geoJsonLayer = L.geoJSON(
-                { type: 'FeatureCollection', features } as any,
-                {
-                  pointToLayer: (feature, latlng) =>
-                    useCanvas
-                      ? L.circleMarker(latlng, {
-                          renderer: canvasRendererRef.current!,
-                          radius: 5,
-                          color: '#fff',
-                          weight: 1,
-                          fillColor: color,
-                          fillOpacity: 0.85,
-                          // Unlike L.Marker, Path layers bubble click events
-                          // to the map by default - without this, clicking a
-                          // circle marker also fired the map's own click
-                          // handler (drop search pin / select district),
-                          // which stole the popup before it could show.
-                          bubblingMouseEvents: false,
-                        })
-                      : L.marker(latlng, { icon }),
-                  onEachFeature: (feature, layer) => {
+                  for (const feature of features) {
+                    const coords = (feature.geometry?.coordinates || []) as [number, number][];
+                    if (coords.length < 2) continue;
+                    const latlngs = coords.map(([lon, lat]) => L.latLng(lat, lon));
+                    const polyline = L.polyline(latlngs, { color, weight: 2, opacity: 0.6 });
                     const featLabel = feature.properties?.label || source;
                     const details = feature.properties?.details as Record<string, string | number> | undefined;
                     let html = `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(String(featLabel))}</div>`;
@@ -971,57 +935,113 @@ function MapContent({
                       }
                       html += '</table>';
                     }
-                    if (['schools', 'groceries', 'healthcare', 'restaurants', 'entertainment'].includes(source)) {
-                      const query = encodeURIComponent(
-                        `${String(featLabel)}${details?.Address ? ' ' + details.Address : ''}`
-                      );
-                      html += `<div style="margin-top:6px;"><a href="https://www.google.com/maps/search/?api=1&query=${query}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:#1a73e8;">Google Reviews ↗</a></div>`;
-                    }
-                    layer.bindPopup(html, { maxWidth: 280 });
-                  },
+                    polyline.bindPopup(html, { maxWidth: 280 });
+                    trailEntriesRef.current.push({ layer: polyline, latlngs, source });
+                  }
+                  continue;
                 }
-              );
-              if (!labelEntriesRef.current[label]) labelEntriesRef.current[label] = [];
-              if (!labelGroupsRef.current[label]) {
-                const group = L.layerGroup().addTo(map);
-                labelGroupsRef.current[label] = group;
-                overlays[label] = group;
-              }
-              const group = labelGroupsRef.current[label];
-              for (let i = 0; i < features.length; i++) {
-                const marker = geoJsonLayer.getLayers()[i] as PointMarker;
-                const districtId = features[i].properties?.district_id;
-                labelEntriesRef.current[label].push({
-                  marker,
-                  districtId: typeof districtId === 'number' ? districtId : null,
-                  source,
-                });
-                if (!useCanvas) {
-                  // Added once, permanently - renderAllLabels() toggles
-                  // display via setMarkerVisible() rather than re-adding, so
-                  // Leaflet never has to rebuild the icon DOM node per filter
-                  // change (the cause of selection lag on large layers).
-                  group.addLayer(marker);
+
+                // Point sources: collect markers per label now; renderAllLabels()
+                // decides, per zoom level, which local groups exceed
+                // CLUSTER_MIN_COUNT and should bundle into a cluster bubble.
+                const emoji = POINT_LAYER_ICONS[source] || '📍';
+                const icon = makeMarkerIcon(color, emoji);
+                const useCanvas = features.length > CANVAS_MARKER_THRESHOLD;
+                if (useCanvas && !canvasRendererRef.current) {
+                  // Default renderer pane is 'overlayPane', shared with the
+                  // district polygons - same-pane stacking let clicks fall
+                  // through to the polygon underneath instead of the marker.
+                  // 'markerPane' sits above it (same pane the old divIcon
+                  // markers used), so canvas markers win clicks again.
+                  canvasRendererRef.current = L.canvas({ padding: 0.5, pane: 'markerPane' });
                 }
-                // Canvas circle markers are left un-added here; renderAllLabels()
-                // adds/removes them directly since that's already cheap for a
-                // canvas layer (no DOM icon to rebuild) and also disables hit
-                // testing for markers that are currently filtered out.
+                const geoJsonLayer = L.geoJSON(
+                  { type: 'FeatureCollection', features } as any,
+                  {
+                    pointToLayer: (feature, latlng) =>
+                      useCanvas
+                        ? L.circleMarker(latlng, {
+                            renderer: canvasRendererRef.current!,
+                            radius: 5,
+                            color: '#fff',
+                            weight: 1,
+                            fillColor: color,
+                            fillOpacity: 0.85,
+                            // Unlike L.Marker, Path layers bubble click events
+                            // to the map by default - without this, clicking a
+                            // circle marker also fired the map's own click
+                            // handler (drop search pin / select district),
+                            // which stole the popup before it could show.
+                            bubblingMouseEvents: false,
+                          })
+                        : L.marker(latlng, { icon }),
+                    onEachFeature: (feature, layer) => {
+                      const featLabel = feature.properties?.label || source;
+                      const details = feature.properties?.details as Record<string, string | number> | undefined;
+                      let html = `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(String(featLabel))}</div>`;
+                      if (details && Object.keys(details).length > 0) {
+                        html += '<table style="font-size:12px;">';
+                        for (const [key, value] of Object.entries(details)) {
+                          html += `<tr><td style="color:#666;padding-right:8px;vertical-align:top;">${escapeHtml(key)}</td><td>${escapeHtml(String(value))}</td></tr>`;
+                        }
+                        html += '</table>';
+                      }
+                      if (['schools', 'groceries', 'healthcare', 'restaurants', 'entertainment'].includes(source)) {
+                        const query = encodeURIComponent(
+                          `${String(featLabel)}${details?.Address ? ' ' + details.Address : ''}`
+                        );
+                        html += `<div style="margin-top:6px;"><a href="https://www.google.com/maps/search/?api=1&query=${query}" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:#1a73e8;">Google Reviews ↗</a></div>`;
+                      }
+                      layer.bindPopup(html, { maxWidth: 280 });
+                    },
+                  }
+                );
+                if (!labelEntriesRef.current[label]) labelEntriesRef.current[label] = [];
+                if (!labelGroupsRef.current[label]) {
+                  const group = L.layerGroup().addTo(map);
+                  labelGroupsRef.current[label] = group;
+                  overlays[label] = group;
+                }
+                const group = labelGroupsRef.current[label];
+                for (let i = 0; i < features.length; i++) {
+                  const marker = geoJsonLayer.getLayers()[i] as PointMarker;
+                  const districtId = features[i].properties?.district_id;
+                  labelEntriesRef.current[label].push({
+                    marker,
+                    districtId: typeof districtId === 'number' ? districtId : null,
+                    source,
+                  });
+                  if (!useCanvas) {
+                    // Added once, permanently - renderAllLabels() toggles
+                    // display via setMarkerVisible() rather than re-adding, so
+                    // Leaflet never has to rebuild the icon DOM node per filter
+                    // change (the cause of selection lag on large layers).
+                    group.addLayer(marker);
+                  }
+                  // Canvas circle markers are left un-added here; renderAllLabels()
+                  // adds/removes them directly since that's already cheap for a
+                  // canvas layer (no DOM icon to rebuild) and also disables hit
+                  // testing for markers that are currently filtered out.
+                }
               }
+            } catch (err) {
+              console.error(`Failed to load point layer ${url}:`, err);
             }
-          } catch (err) {
-            console.error(`Failed to load point layer ${url}:`, err);
           }
-        }
 
-        renderAllLabels();
-        renderTrails();
+          renderAllLabels();
+          renderTrails();
 
-        if (cancelled) return;
+          if (cancelled) return;
 
-        for (const layer of Object.values(overlays)) {
-          layersToClean.push(layer);
-        }
+          for (const layer of Object.values(overlays)) {
+            layersToClean.push(layer);
+          }
+        };
+        loadOverlaysRef.current = loadOverlays;
+        // A shared link can name an already-enabled layer in the URL hash, so honour
+        // that instead of waiting for a toggle that already happened.
+        if (anyPointLayerVisible(hiddenSourcesRef.current)) await loadOverlays();
       } catch (error) {
         console.error('Failed to load boundary data:', error);
         setIsLoading(false);
