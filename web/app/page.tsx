@@ -7,6 +7,7 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import NeighborhoodSidebar from '@/components/NeighborhoodSidebar';
 import CompareSidebar from '@/components/CompareSidebar';
+import PanelBoundary from '@/components/PanelBoundary';
 import AddressSearch from '@/components/AddressSearch';
 import Legend from '@/components/Legend';
 import ScoreSelector from '@/components/ScoreSelector';
@@ -398,7 +399,7 @@ export default function Home() {
     setFlyToLocation(region.center);
     getNeighborhoodById(region.districtId, cityForDistrictId(region.districtId)).then((d) => {
       if (d) setSelectedDistrict(d);
-    });
+    }).catch(() => {});
   };
 
   // Clicking an apartment-building dot (the always-on layer, or one inside
@@ -462,9 +463,9 @@ export default function Home() {
         if (Number.isInteger(vsId) && vsId > 0 && vsId !== districtId) {
           getNeighborhoodById(vsId, cityForDistrictId(vsId)).then((b) => {
             if (b) setCompare({ phase: 'comparing', district: b });
-          });
+          }).catch(() => {});
         }
-      });
+      }).catch(() => {});
     }
     setUrlRestored(true);
     // Runs once on mount; handleMapClick only reads state set inside it.
@@ -507,30 +508,32 @@ export default function Home() {
   return (
     <div className="container">
       <div className="map-container">
-        <NeighborhoodMap
-          onDistrictSelect={handleDistrictSelect}
-          selectedDistrict={selectedDistrict}
-          compareDistrict={compareDistrict}
-          compareArmed={compareArmed}
-          flyToLocation={flyToLocation}
-          searchMarker={searchMarker}
-          onClearSearchMarker={deselectPlace}
-          onMapClick={handleMapClick}
-          scoreMetric={scoreMetric}
-          colorMetric={colorMetric}
-          onPlaceScoreComputed={setSelectedDistrict}
-          hiddenSources={hiddenSources}
-          onOverlaysLoadingChange={setOverlaysLoading}
-          matchWeights={mapWeights}
-          excludedDistrictIds={excludedDistrictIds}
-          matchRegions={matchRegions}
-          activeRegionId={activeRegionId}
-          onSelectRegion={handleSelectRegion}
-          apartmentBuildingsVisible={apartmentBuildingsVisible}
-          onSelectApartmentBuilding={handleSelectApartmentBuilding}
-          housesVisible={housesVisible}
-          highlightedGrade={highlightedGrade}
-        />
+        <PanelBoundary title="The map">
+          <NeighborhoodMap
+            onDistrictSelect={handleDistrictSelect}
+            selectedDistrict={selectedDistrict}
+            compareDistrict={compareDistrict}
+            compareArmed={compareArmed}
+            flyToLocation={flyToLocation}
+            searchMarker={searchMarker}
+            onClearSearchMarker={deselectPlace}
+            onMapClick={handleMapClick}
+            scoreMetric={scoreMetric}
+            colorMetric={colorMetric}
+            onPlaceScoreComputed={setSelectedDistrict}
+            hiddenSources={hiddenSources}
+            onOverlaysLoadingChange={setOverlaysLoading}
+            matchWeights={mapWeights}
+            excludedDistrictIds={excludedDistrictIds}
+            matchRegions={matchRegions}
+            activeRegionId={activeRegionId}
+            onSelectRegion={handleSelectRegion}
+            apartmentBuildingsVisible={apartmentBuildingsVisible}
+            onSelectApartmentBuilding={handleSelectApartmentBuilding}
+            housesVisible={housesVisible}
+            highlightedGrade={highlightedGrade}
+          />
+        </PanelBoundary>
         <Legend
           scoreMetric={scoreMetric}
           colorMetric={colorMetric}
@@ -682,37 +685,41 @@ export default function Home() {
           </div>
         </div>
         {compareDistrict && selectedDistrict ? (
-          <CompareSidebar
-            districtA={selectedDistrict}
-            districtB={compareDistrict}
-            onClose={exitCompare}
-            maxRent={maxRent}
-            maxHomeValue={maxHomeValue}
-            housingMode={housingMode}
-            minBeds={minBeds}
-            listingPrefs={listingPrefs}
-          />
+          <PanelBoundary title="The comparison panel">
+            <CompareSidebar
+              districtA={selectedDistrict}
+              districtB={compareDistrict}
+              onClose={exitCompare}
+              maxRent={maxRent}
+              maxHomeValue={maxHomeValue}
+              housingMode={housingMode}
+              minBeds={minBeds}
+              listingPrefs={listingPrefs}
+            />
+          </PanelBoundary>
         ) : (
-          <NeighborhoodSidebar
-            district={selectedDistrict}
-            onSelectDistrict={handleDistrictSelect}
-            scoreMetric={scoreMetric}
-            colorMetric={colorMetric}
-            personalWeights={personalActive ? personalWeights : null}
-            reviewsUrl={
-              searchMarker
-                ? googleMapsSearchUrl(searchMarker.lat, searchMarker.lon, searchMarker.isNamedPlace ? searchMarker.label : undefined)
-                : null
-            }
-            reviewsLinkIsNamedPlace={searchMarker?.isNamedPlace ?? false}
-            onExpandedIndexChange={handleExpandedIndexChange}
-            center={searchMarker ? { lat: searchMarker.lat, lon: searchMarker.lon } : null}
-            maxRent={maxRent}
-            maxHomeValue={maxHomeValue}
-            housingMode={housingMode}
-            minBeds={minBeds}
-            listingPrefs={listingPrefs}
-          />
+          <PanelBoundary title="The district details">
+            <NeighborhoodSidebar
+              district={selectedDistrict}
+              onSelectDistrict={handleDistrictSelect}
+              scoreMetric={scoreMetric}
+              colorMetric={colorMetric}
+              personalWeights={personalActive ? personalWeights : null}
+              reviewsUrl={
+                searchMarker
+                  ? googleMapsSearchUrl(searchMarker.lat, searchMarker.lon, searchMarker.isNamedPlace ? searchMarker.label : undefined)
+                  : null
+              }
+              reviewsLinkIsNamedPlace={searchMarker?.isNamedPlace ?? false}
+              onExpandedIndexChange={handleExpandedIndexChange}
+              center={searchMarker ? { lat: searchMarker.lat, lon: searchMarker.lon } : null}
+              maxRent={maxRent}
+              maxHomeValue={maxHomeValue}
+              housingMode={housingMode}
+              minBeds={minBeds}
+              listingPrefs={listingPrefs}
+            />
+          </PanelBoundary>
         )}
       </div>
     </div>

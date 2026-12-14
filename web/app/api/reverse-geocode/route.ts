@@ -16,7 +16,8 @@ export async function GET(request: NextRequest) {
     lat
   )}&lon=${encodeURIComponent(lon)}&zoom=18`;
 
-  // A hung or unreachable Nominatim is reported as a bad gateway instead of an unhandled server error
+  // A hung, rate-limited or unreachable Nominatim is reported as a bad gateway instead of an unhandled
+  // server error; the upstream status and its body are not passed through
   try {
     const response = await fetch(url, {
       headers: {
@@ -26,12 +27,12 @@ export async function GET(request: NextRequest) {
     });
 
     if (!response.ok) {
-      return NextResponse.json({ error: 'Nominatim request failed' }, { status: response.status });
+      return NextResponse.json({ error: 'Address lookup is unavailable right now' }, { status: 502 });
     }
 
     const data = await response.json();
     return NextResponse.json(data);
   } catch {
-    return NextResponse.json({ error: 'Nominatim unreachable' }, { status: 502 });
+    return NextResponse.json({ error: 'Address lookup is unavailable right now' }, { status: 502 });
   }
 }

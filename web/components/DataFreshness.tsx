@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { fetchJson } from '@/lib/dataFetch';
 
 // Refresh runs monthly; past this the data is considered stale.
 const STALE_AFTER_DAYS = 45;
@@ -10,10 +11,12 @@ export default function DataFreshness({ inline = false }: { inline?: boolean | '
   const [updated, setUpdated] = useState<Date | null>(null);
 
   useEffect(() => {
-    fetch('/data/last_updated.json')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => j?.updated && setUpdated(new Date(j.updated)))
-      .catch(() => {});
+    fetchJson<{ updated?: string }>('/data/last_updated.json', (value) => !!value && typeof (value as { updated?: unknown }).updated === 'string')
+      .then((j) => {
+        // Only a real date from the build counts: a missing or malformed file shows no date at all
+        const parsed = j?.updated ? new Date(j.updated) : null;
+        if (parsed && !Number.isNaN(parsed.getTime())) setUpdated(parsed);
+      });
   }, []);
 
   if (!updated) return null;
@@ -28,8 +31,8 @@ export default function DataFreshness({ inline = false }: { inline?: boolean | '
       role="status"
       style={{
         position: 'fixed', top: 0, left: 0, right: 0, zIndex: 10000,
-        background: '#fff4e5', color: '#663c00', padding: '6px 12px',
-        fontSize: '13px', textAlign: 'center', borderBottom: '1px solid #f0c36d',
+        background: '#f6f3ec', color: '#6b6257', padding: '6px 12px',
+        fontSize: '13px', textAlign: 'center', borderBottom: '1px solid #e3ddd1',
       }}
     >
       Heads up: this data was last refreshed {label} and may be out of date.

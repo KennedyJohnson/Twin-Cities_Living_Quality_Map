@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { MapContainer, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { fetchJson, isFeatureCollection, isRecordArray } from '@/lib/dataFetch';
+import { showMapDataNotice } from '@/lib/mapNotice';
 import { percentileRank, getLetterGrade, gradeColor, LetterGrade } from '@/lib/letterGrade';
 import { getNeighborhoodMap } from '@/lib/loadNeighborhoodData';
 import { POINT_LAYER_COLORS, POINT_LAYER_LABELS, POINT_LAYER_ICONS, CANVAS_MARKER_THRESHOLD } from '@/lib/pointLayerColors';
@@ -723,9 +725,13 @@ function MapContent({
     const loadMap = async () => {
       try {
         const [stpaulNeighborhoodMap, mplsNeighborhoodMap] = await Promise.all([
-          getNeighborhoodMap('stpaul'),
+          getNeighborhoodMap('stpaul').catch(() => new Map<number, Neighborhood>()),
           getNeighborhoodMap('mpls').catch(() => new Map<number, Neighborhood>()),
         ]);
+        if (!stpaulNeighborhoodMap.size) {
+          // Boundaries still draw; the sidebar just has no scores to open
+          showMapDataNotice(map, 'District scores unavailable — map shapes only. Reload to try again.');
+        }
         neighborhoodMapsRef.current = [stpaulNeighborhoodMap, mplsNeighborhoodMap];
         const allNeighborhoods = [
           ...Array.from(stpaulNeighborhoodMap.values()),
@@ -733,9 +739,13 @@ function MapContent({
         ];
         const allScores = allNeighborhoods.map((n) => resolveScore(n, scoreMetricRef.current, matchWeightsRef.current));
 
-        const stpaulResponse = await fetch('/data/boundaries.geojson');
-        const stpaulGeojson = await stpaulResponse.json();
-
+        const stpaulGeojson = await fetchJson<any>('/data/boundaries.geojson', isFeatureCollection, { timeoutMs: 20_000 });
+        if (!stpaulGeojson) {
+          // Without the shape file there are no districts to draw: say so instead of an empty map
+          showMapDataNotice(map, 'District boundaries unavailable — reload to try again.');
+          setIsLoading(false);
+          return;
+        }
         if (cancelled) return;
         const districtPoolEntries: { layer: L.GeoJSON; neighborhoodMap: Map<number, Neighborhood> }[] = [];
         const stpaulLayer = buildDistrictLayer(stpaulGeojson, stpaulNeighborhoodMap, allScores);
@@ -744,18 +754,13 @@ function MapContent({
 
         // Minneapolis district boundaries - colored/clickable like St. Paul
         // when neighborhoods_mpls.json has health-score data available.
-        try {
-          const mplsResponse = await fetch('/data/boundaries_mpls.geojson');
-          if (mplsResponse.ok && !cancelled) {
-            const mplsGeojson = await mplsResponse.json();
-            if (!cancelled) {
-              const mplsLayer = buildDistrictLayer(mplsGeojson, mplsNeighborhoodMap, allScores);
-              districtPoolEntries.push({ layer: mplsLayer, neighborhoodMap: mplsNeighborhoodMap });
-              layersToClean.push(mplsLayer);
-            }
-          }
-        } catch (err) {
-          console.error('Failed to load MPLS boundary data:', err);
+        const mplsGeojson = await fetchJson<any>('/data/boundaries_mpls.geojson', isFeatureCollection, { timeoutMs: 20_000 });
+        if (!cancelled && mplsGeojson) {
+          const mplsLayer = buildDistrictLayer(mplsGeojson, mplsNeighborhoodMap, allScores);
+          districtPoolEntries.push({ layer: mplsLayer, neighborhoodMap: mplsNeighborhoodMap });
+          layersToClean.push(mplsLayer);
+        } else if (!cancelled && !mplsGeojson) {
+          showMapDataNotice(map, 'Minneapolis district boundaries unavailable — reload to try again.');
         }
 
         if (cancelled) return;
@@ -805,10 +810,8 @@ function MapContent({
           };
           const districtOutlineUrls = ['/data/city_outline_stpaul.geojson', '/data/city_outline_mpls.geojson'];
           for (const url of districtOutlineUrls) {
-            const response = await fetch(url);
-            if (!response.ok || cancelled) continue;
-            const geojson = await response.json();
-            if (cancelled) break;
+            const geojson = await fetchJson<any>(url, isFeatureCollection, { timeoutMs: 15_000 });
+            if (!geojson || cancelled) continue;
             const outlineLayer = L.geoJSON(geojson, { style: outlineStyle });
             outlineLayersRef.current.push(outlineLayer);
             layersToClean.push(outlineLayer);
@@ -825,24 +828,21 @@ function MapContent({
           // digitized boundaries don't share exact vertices) drawn on top of
           // both cities' outlines in a distinct color so it reads as "this
           // is the city line" rather than blending into either perimeter.
-          const dividerResponse = await fetch('/data/city_divider.geojson');
-          if (dividerResponse.ok && !cancelled) {
-            const dividerGeojson = await dividerResponse.json();
-            if (!cancelled && dividerGeojson.features?.length > 0) {
-              const dividerLayer = L.geoJSON(dividerGeojson, {
-                style: {
-                  color: '#e6550d',
-                  weight: 1,
-                  opacity: 0.9,
-                  fillColor: '#e6550d',
-                  fillOpacity: 0.7,
-                  interactive: false,
-                  renderer: polygonCanvasRendererRef.current!,
-                },
-              }).addTo(map);
-              dividerLayer.bringToFront();
-              layersToClean.push(dividerLayer);
-            }
+          const dividerGeojson = await fetchJson<any>('/data/city_divider.geojson', isFeatureCollection, { timeoutMs: 15_000 });
+          if (!cancelled && dividerGeojson?.features?.length > 0) {
+            const dividerLayer = L.geoJSON(dividerGeojson, {
+              style: {
+                color: '#e6550d',
+                weight: 1,
+                opacity: 0.9,
+                fillColor: '#e6550d',
+                fillOpacity: 0.7,
+                interactive: false,
+                renderer: polygonCanvasRendererRef.current!,
+              },
+            }).addTo(map);
+            dividerLayer.bringToFront();
+            layersToClean.push(dividerLayer);
           }
         } catch (err) {
           console.error('Failed to load city outline data:', err);
@@ -853,20 +853,15 @@ function MapContent({
         // map itself to render.
         (async () => {
           for (const city of ['stpaul', 'mpls'] as const) {
-            try {
-              const [baselineResp, tractsResp] = await Promise.all([
-                fetch(`/data/radius_baseline_${city}.json`),
-                fetch(`/data/tracts_affordability_${city}.json`),
-              ]);
-              if (baselineResp.ok) {
-                radiusBaselineRef.current[city] = await baselineResp.json();
-              }
-              if (tractsResp.ok) {
-                const tractsData = await tractsResp.json();
-                tractsAffordabilityRef.current[city] = tractsData.tracts || [];
-              }
-            } catch (err) {
-              console.error(`Failed to load radius scoring data for ${city}:`, err);
+            const [baseline, tractsData] = await Promise.all([
+              fetchJson<RadiusBaseline>(`/data/radius_baseline_${city}.json`, (value) => !!value && typeof value === 'object'),
+              fetchJson<{ tracts?: TractAffordabilityRow[] }>(`/data/tracts_affordability_${city}.json`, (value) => !!value && typeof value === 'object'),
+            ]);
+            if (baseline) radiusBaselineRef.current[city] = baseline;
+            if (tractsData) tractsAffordabilityRef.current[city] = Array.isArray(tractsData.tracts) ? tractsData.tracts : [];
+            if (!baseline || !tractsData) {
+              // Clicked-point scores are missing inputs: say so instead of showing a partial score as complete
+              showMapDataNotice(map, '1-mile point scoring data unavailable — point scores may be incomplete. Reload to try again.');
             }
           }
         })();
@@ -1036,15 +1031,16 @@ function MapContent({
           trailEntriesRef.current = [];
           pendingSourcesRef.current = new Map();
           const fetchedLayerFiles = await Promise.all(
-            POINT_LAYER_FILES.map(async ({ url }) => {
-              try {
-                const resp = await fetch(url);
-                if (!resp.ok) return null;
-                return { url, geojson: await resp.json() };
-              } catch (err) {
-                console.error(`Failed to load point layer ${url}:`, err);
+            POINT_LAYER_FILES.map(async ({ key, url }) => {
+              const geojson = await fetchJson<any>(url, isFeatureCollection, { timeoutMs: 25_000 });
+              if (!geojson) {
+                // The rest of the map still works; this layer's data is missing, and the legend/toggle says so
+                showMapDataNotice(map, key === 'lines_trails'
+                  ? 'Trails layer: data unavailable. Reload to try again.'
+                  : 'Data Points layer: data unavailable. Reload to try again.');
                 return null;
               }
+              return { url, geojson };
             })
           );
 
@@ -1390,13 +1386,14 @@ function MapContent({
     let cancelled = false;
     Promise.all(
       (['stpaul', 'mpls'] as const).map((city) =>
-        fetch(`/data/apartment_buildings_${city}.json`)
-          .then((r) => (r.ok ? r.json() : []))
-          .catch(() => [])
+        fetchJson<ApartmentBuildingPoint[]>(`/data/apartment_buildings_${city}.json`, isRecordArray)
       )
     ).then(([stpaul, mpls]) => {
       if (cancelled) return;
-      apartmentBuildingsDataRef.current = [...stpaul, ...mpls];
+      if (!stpaul || !mpls) {
+        showMapDataNotice(map, 'Apartment Buildings layer: data unavailable. Reload to try again.');
+      }
+      apartmentBuildingsDataRef.current = [...(stpaul ?? []), ...(mpls ?? [])];
       // Trigger the render effect below now that data has arrived.
       setApartmentDataVersion((v) => v + 1);
     });

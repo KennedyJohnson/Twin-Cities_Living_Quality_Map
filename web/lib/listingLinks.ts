@@ -1,5 +1,6 @@
 import type { Neighborhood } from '@/types/neighborhood';
 import { cityForDistrictId } from '@/lib/geo';
+import { fetchJson, isFeatureCollection } from '@/lib/dataFetch';
 
 // Deep links into listing sites for the selected area. Zillow has no public
 // listings API, but its search page accepts a `searchQueryState` JSON blob
@@ -36,11 +37,10 @@ function extendBounds(b: Bounds, coords: any): void {
 
 function loadBounds(pool: keyof typeof BOUNDARY_FILES): Promise<Record<number, Bounds>> {
   if (!boundsCache[pool]) {
-    boundsCache[pool] = fetch(BOUNDARY_FILES[pool])
-      .then((r) => (r.ok ? r.json() : { features: [] }))
+    boundsCache[pool] = fetchJson<{ features?: any[] }>(BOUNDARY_FILES[pool], isFeatureCollection)
       .then((geo) => {
         const out: Record<number, Bounds> = {};
-        for (const f of geo.features || []) {
+        for (const f of geo?.features ?? []) {
           const id = Number(f.properties?.district_id);
           if (!Number.isFinite(id) || !f.geometry) continue;
           const b = out[id] ?? { west: Infinity, east: -Infinity, south: Infinity, north: -Infinity };

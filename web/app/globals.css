@@ -1198,3 +1198,51 @@ h1, h2 {
   color: var(--ink-2, #999);
   margin-top: 4px;
 }
+
+/* A panel that failed to render: a reload message in its place, leaving the rest of the page usable */
+.panel-error {
+  margin: 12px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid #e3ddd1;
+  border-left: 4px solid #b45309;
+  border-radius: 8px;
+  color: #333;
+}
+.panel-error-title { margin: 0 0 4px; font-weight: 700; font-size: 14px; }
+.panel-error-body { margin: 0 0 10px; font-size: 13px; color: #6b6257; }
+.panel-error-reload {
+  background: #1f5f7a;
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* Muted note over the map when a data file behind a layer doesn't load */
+.map-data-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 1200;
+  max-width: min(92%, 460px);
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #e3ddd1;
+  border-left: 4px solid #b45309;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  color: #4a4238;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+.map-data-notice p { margin: 0; }
+.map-data-notice p + p { margin-top: 4px; }
+/* On phones the legend sits at the bottom of the map, so the note goes under the search controls */
+@media (max-width: 768px) {
+  .map-data-notice { top: 150px; bottom: auto; }
+}
