@@ -197,6 +197,9 @@ interface NeighborhoodMapProps {
   colorMetric?: ColorMetricKey | null;
   onPlaceScoreComputed?: (neighborhood: Neighborhood) => void;
   hiddenSources?: Set<string>;
+  // True while the Data Points overlay files are downloading and building, so a
+  // layer just switched on doesn't look dead until its markers appear.
+  onOverlaysLoadingChange?: (loading: boolean) => void;
   matchWeights?: MatchWeights | null;
   excludedDistrictIds?: Set<number> | null;
   matchRegions?: MatchRegion[] | null;
@@ -260,6 +263,7 @@ function MapContent({
   colorMetric = null,
   onPlaceScoreComputed,
   hiddenSources,
+  onOverlaysLoadingChange,
   matchWeights = null,
   excludedDistrictIds = null,
   matchRegions = null,
@@ -343,6 +347,8 @@ function MapContent({
   // loader is kept in a ref for the hiddenSources effect to call.
   const loadOverlaysRef = useRef<null | (() => Promise<void>)>(null);
   const overlaysStartedRef = useRef(false);
+  const onOverlaysLoadingChangeRef = useRef(onOverlaysLoadingChange);
+  onOverlaysLoadingChangeRef.current = onOverlaysLoadingChange;
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
   // Held in a ref (like every other callback prop here) so the big map-loading
@@ -869,6 +875,17 @@ function MapContent({
           // Single-shot: the initial call and the legend toggle can both reach this.
           if (overlaysStartedRef.current) return;
           overlaysStartedRef.current = true;
+          // The files are ~8MB, so a layer switched on can take seconds to appear
+          // (longer on a phone): the legend shows that meanwhile.
+          onOverlaysLoadingChangeRef.current?.(true);
+          try {
+            await buildOverlays();
+          } finally {
+            onOverlaysLoadingChangeRef.current?.(false);
+          }
+        };
+
+        const buildOverlays = async () => {
           const overlays: Record<string, L.Layer> = {};
           labelEntriesRef.current = {};
           labelGroupsRef.current = {};
@@ -1536,6 +1553,7 @@ export default function NeighborhoodMap({
   colorMetric,
   onPlaceScoreComputed,
   hiddenSources,
+  onOverlaysLoadingChange,
   matchWeights,
   excludedDistrictIds,
   matchRegions,
@@ -1570,6 +1588,7 @@ export default function NeighborhoodMap({
         colorMetric={colorMetric}
         onPlaceScoreComputed={onPlaceScoreComputed}
         hiddenSources={hiddenSources}
+        onOverlaysLoadingChange={onOverlaysLoadingChange}
         matchWeights={matchWeights}
         excludedDistrictIds={excludedDistrictIds}
         matchRegions={matchRegions}

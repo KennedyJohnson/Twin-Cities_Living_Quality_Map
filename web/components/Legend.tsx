@@ -16,6 +16,9 @@ interface LegendProps {
   apartmentBuildingsVisible?: boolean;
   onToggleApartmentBuildings?: () => void;
   housesVisible?: boolean;
+  // True while the overlay files behind the Data Points layers are still
+  // loading, so the toggle shows that instead of looking unresponsive.
+  layersLoading?: boolean;
   onToggleHouses?: () => void;
   onHoverGrade?: (grade: LetterGrade | null) => void;
   pinnedGrade?: LetterGrade | null;
@@ -30,6 +33,7 @@ export default function Legend({
   onDeselectAll,
   apartmentBuildingsVisible = false,
   housesVisible = false,
+  layersLoading = false,
   onToggleHouses,
   onToggleApartmentBuildings,
   onHoverGrade,
@@ -110,7 +114,8 @@ export default function Legend({
         aria-expanded={expanded}
         onClick={() => setExpanded((v) => !v)}
       >
-        {expanded ? 'Hide map layers ▴' : `Map layers${layersOn > 0 ? ` (${layersOn} on)` : ''} ▾`}
+        {expanded ? 'Hide map layers ▴' : (layersLoading ? 'Loading map layers…' : `Map layers${layersOn > 0 ? ` (${layersOn} on)` : ''} ▾`)}
+        {expanded && layersLoading ? ' · loading' : ''}
       </button>
       <div className="legend-details">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px' }}>
