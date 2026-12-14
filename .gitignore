@@ -4,6 +4,10 @@
 /data/
 pipeline/data/
 
+# Zillow ZHVI extract for the ZIP-level home-value analysis, not redistributed:
+# regenerate with pipeline/analysis/home_value_prediction/fetch_zhvi.py (no API key)
+pipeline/analysis/home_value_prediction/data/zhvi_zip.csv
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

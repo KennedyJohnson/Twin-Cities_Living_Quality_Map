@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { percentileRank, getLetterGrade, gradeColor, LetterGrade } from '@/lib/letterGrade';
 import { getNeighborhoodMap } from '@/lib/loadNeighborhoodData';
@@ -155,6 +155,8 @@ function computeClusters(
 import type { Neighborhood } from '@/types/neighborhood';
 import { supabase, HOUSES_MIN_ZOOM, fetchHousesInBbox } from '@/lib/supabase';
 import 'leaflet/dist/leaflet.css';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import VectorBasemap from '@/components/VectorBasemap';
 
 function escapeHtml(str: string): string {
   return str
@@ -1520,11 +1522,7 @@ function MapContent({
 
   return (
     <>
-      <TileLayer
-        url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-        maxNativeZoom={16}
-        attribution='Tiles &copy; Esri, HERE, Garmin | Data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-      />
+      <VectorBasemap />
       {isLoading && (
         <div
           style={{

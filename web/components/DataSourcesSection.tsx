@@ -19,14 +19,21 @@ export default function DataSourcesSection() {
         <TechRow name="City of Minneapolis Open Data" href="https://opendata.minneapolismn.gov/" use="crime, permits" />
         <TechRow name="OpenStreetMap" href="https://www.openstreetmap.org/" use="trails, transit stops, schools, grocery stores, restaurants/bars, healthcare facilities, entertainment venues, apartment buildings, street network (Walk/Bike Score), and the named-place search index" />
         <TechRow name="Geofabrik" href="https://download.geofabrik.de/" use="a monthly-refreshed Minnesota OSM data extract, queried locally instead of the public Overpass API: faster and immune to that API's rate limits/outages" />
-        <TechRow name="Nominatim" href="https://nominatim.org/" use="address search-bar geocoding and reverse-geocoding a clicked map point to a street address" />
-        <TechRow name="U.S. Census Bureau ACS 5-Year Estimates" href="https://www.census.gov/programs-surveys/acs" use="median home value, gross rent, household income, poverty rate, housing cost burden, homeownership rate, unemployment rate, broadband/internet access" />
-        <TechRow name="Zillow Research" href="https://www.zillow.com/research/data/" use="for-sale home listing inventory by ZIP, used as a housing-market tightness signal" />
+        <TechRow name="Nominatim" href="https://nominatim.org/" use="address search-bar geocoding and reverse-geocoding a clicked map point to a street address. Address searches are sent to Nominatim, run by the OpenStreetMap Foundation" />
+        <TechRow name="U.S. Census Bureau ACS 5-Year Estimates" href="https://www.census.gov/programs-surveys/acs" use="median home value, gross rent, household income, poverty rate, housing cost burden, homeownership rate, unemployment rate, broadband/internet access. This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau" />
+        <TechRow name="Zillow Research" href="https://www.zillow.com/research/data/" use="for-sale home listing inventory by ZIP, used as a housing-market tightness signal (Data provided by Zillow Group.)" />
         <TechRow name="MnDOT Traffic Forecasting & Analysis" href="https://www.dot.state.mn.us/traffic/data/" use="Annual Average Daily Traffic (AADT) volumes and pedestrian/cyclist crash locations" />
         <TechRow name="CDC PLACES" href="https://www.cdc.gov/places/" use="obesity and diabetes prevalence by census tract" />
         <TechRow name="Supabase" href="https://supabase.com/" use="PostGIS database holding ~100K OpenStreetMap houses (the Houses map layer and Find Your Match) and a month-by-month history of every district score" />
         <TechRow name="FEMA National Risk Index" href="https://hazards.fema.gov/nri/" use="natural hazard risk score by census tract" />
+        <TechRow name="OpenFreeMap" href="https://openfreemap.org/" use="the vector basemap tiles, drawn by MapLibre: no API key, OpenStreetMap-based (© OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors)" />
       </ul>
+      <p style={{ fontSize: '13px', color: '#666', marginBottom: '24px' }}>
+        Files under <code>web/public/data/</code> and the houses table are derived from OpenStreetMap,
+        © <a href="https://www.openstreetmap.org/copyright" style={{ color: '#1f5f7a' }}>OpenStreetMap
+        contributors</a>, licensed{' '}
+        <a href="https://opendatacommons.org/licenses/odbl/1-0/" style={{ color: '#1f5f7a' }}>ODbL 1.0</a>.
+      </p>
       <p style={{ fontSize: '12px', color: '#999', marginBottom: '24px' }}>
         St. Paul&apos;s crime data has no geocoded address in the source, only a district, so
         individual crime incidents aren&apos;t plotted as markers on the map (Minneapolis crime
@@ -43,6 +50,7 @@ export default function DataSourcesSection() {
         <TechRow name="TypeScript" use="type-checked frontend code" />
         <TechRow name="Leaflet" use="the interactive map, district boundaries, and data-point markers" />
         <TechRow name="react-leaflet" use="React bindings for Leaflet" />
+        <TechRow name="MapLibre GL" use="draws the OpenFreeMap vector basemap under the Leaflet layers; it loads after the map paints, and browsers without WebGL get OpenStreetMap image tiles instead" />
         <TechRow name="Recharts" use="the trend and affordability line charts" />
         <TechRow name="Python" use="the data pipeline language" />
         <TechRow name="pandas" use="tabular data cleaning and aggregation" />

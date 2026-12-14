@@ -26,6 +26,11 @@ train a model. This analysis pulls the same ACS loader
 - `fetch_panel.py` - builds `data/panel.csv` from the Census API. Needs
   `CENSUS_API_KEY`; only rerun this if you want to refresh the underlying
   data.
+- `fetch_zhvi.py` - builds `data/zhvi_zip.csv`, the Hennepin/Ramsey ZIP
+  home-value extract the ZIP-level variant (`zip_train.py`) reads, straight
+  from Zillow's public ZHVI CSV. No API key. That file isn't committed (it's
+  Zillow's data, not ours), so run this before `zip_train.py` on a fresh
+  clone.
 - `train.py` - reads `data/panel.csv` (no API key needed), builds
   year-over-year district transitions, runs leave-one-year-out (LOYO)
   cross-validated forward feature selection, then:

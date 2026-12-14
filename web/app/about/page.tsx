@@ -33,7 +33,8 @@ export default function AboutPage() {
         specific choice of metrics, geography, normalization and weighting, and it is only as complete
         as the public data available for each city. Use it to compare districts or addresses against
         each other, not as a verdict on any one of them. This is an independent project, not affiliated
-        with the City of St. Paul, the City of Minneapolis, or any government agency.
+        with or endorsed by the City of Minneapolis, the City of St. Paul, the Metropolitan Council,
+        Hennepin County, or any other government agency.
       </p>
 
       <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
@@ -44,6 +45,11 @@ export default function AboutPage() {
         bachelor&apos;s-degree share), poverty and unemployment each appear directly, and police-reported
         crime depends partly on where reporting and enforcement are concentrated. Read a low score as
         &quot;these measures are less favorable here,&quot; not as a judgment of the people who live there.
+      </p>
+
+      <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
+        This is a description of places, not of the people who live in them. Don&apos;t use it to screen
+        tenants or decide who may live somewhere.
       </p>
 
       <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: '32px', marginBottom: '12px' }}>
