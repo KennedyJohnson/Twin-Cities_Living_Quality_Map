@@ -343,6 +343,9 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, review
             Overall score with equal weights: {Math.round(district.health_score)}. Grade reflects the overall score.
           </div>
         )}
+        <div style={{ fontSize: '12px', color: '#999' }}>
+          An estimate from this project&apos;s methodology, not an official rating or a definitive measure of livability.
+        </div>
       </div>
 
       {colorMetric && (() => {

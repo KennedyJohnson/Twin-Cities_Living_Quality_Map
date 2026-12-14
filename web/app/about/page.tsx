@@ -27,10 +27,13 @@ export default function AboutPage() {
       </p>
 
       <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
-        The Living Quality Score is a comparative index, not an objective measure of quality of
-        life: it reflects a specific choice of metrics, geography, normalization, and weighting,
-        and is only as complete as the public data available for each city. Use it to compare
-        districts or addresses against each other, not as a verdict on any one of them.
+        The Living Quality Score is an <strong>estimate</strong> produced by the methodology and
+        algorithms described on this page. It is <strong>not a definitive or deterministic measure
+        of quality of life</strong>, and it is not an official rating by either city. It reflects a
+        specific choice of metrics, geography, normalization and weighting, and it is only as complete
+        as the public data available for each city. Use it to compare districts or addresses against
+        each other, not as a verdict on any one of them. This is an independent project, not affiliated
+        with the City of St. Paul, the City of Minneapolis, or any government agency.
       </p>
 
       <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
