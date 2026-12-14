@@ -5,6 +5,7 @@ import TimeSeriesComparisonChart from '@/components/TimeSeriesComparisonChart';
 import AffordabilityComparisonChart from '@/components/AffordabilityComparisonChart';
 import BiggestMoversTable from '@/components/BiggestMoversTable';
 import InequalityRanking from '@/components/InequalityRanking';
+import PanelBoundary from '@/components/PanelBoundary';
 
 function SectionTitle({ children, subtitle }: { children: React.ReactNode; subtitle: string }) {
   return (
@@ -42,38 +43,48 @@ export default function TrendsPage() {
           archive to compare against. Only crime, permits, and the Census Economic Profile fields
           below have genuine multi-year history.
         </p>
-        <BiggestMoversTable />
+        <PanelBoundary title="This chart">
+          <BiggestMoversTable />
+        </PanelBoundary>
       </section>
 
       <section style={{ marginBottom: '24px' }}>
         <SectionTitle subtitle="Per 1,000 residents, per year">Crime Incidents</SectionTitle>
-        <TimeSeriesComparisonChart metric="crime" />
+        <PanelBoundary title="This chart">
+          <TimeSeriesComparisonChart metric="crime" />
+        </PanelBoundary>
       </section>
 
       <section style={{ marginBottom: '24px' }}>
         <SectionTitle subtitle="Per 1,000 residents, per year">Building Permits</SectionTitle>
-        <TimeSeriesComparisonChart metric="permits" />
+        <PanelBoundary title="This chart">
+          <TimeSeriesComparisonChart metric="permits" />
+        </PanelBoundary>
       </section>
 
       <section style={{ marginBottom: '24px' }}>
         <SectionTitle subtitle="Census ACS figures, averaged across districts, compared side by side">
           Economic Profile
         </SectionTitle>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '16px' }}>
-          <AffordabilityComparisonChart field="median_home_value" />
-          <AffordabilityComparisonChart field="median_gross_rent" />
-          <AffordabilityComparisonChart field="median_household_income" />
-          <AffordabilityComparisonChart field="poverty_rate" />
-          <AffordabilityComparisonChart field="homeownership_rate" />
-          <AffordabilityComparisonChart field="unemployment_rate_pc" />
-        </div>
+        <PanelBoundary title="This chart">
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '16px' }}>
+            <AffordabilityComparisonChart field="median_home_value" />
+            <AffordabilityComparisonChart field="median_gross_rent" />
+            <AffordabilityComparisonChart field="median_household_income" />
+            <AffordabilityComparisonChart field="poverty_rate" />
+            <AffordabilityComparisonChart field="homeownership_rate" />
+            <AffordabilityComparisonChart field="unemployment_rate_pc" />
+          </div>
+        </PanelBoundary>
       </section>
 
       <section style={{ marginBottom: '24px' }}>
         <SectionTitle subtitle="Census ACS Gini index (0 = perfect equality, 1 = maximum inequality), most unequal district first - not part of the Living Quality Score">
           Income Inequality by District
         </SectionTitle>
-        <InequalityRanking />
+        <PanelBoundary title="This chart">
+          <InequalityRanking />
+        </PanelBoundary>
       </section>
     </div>
   );

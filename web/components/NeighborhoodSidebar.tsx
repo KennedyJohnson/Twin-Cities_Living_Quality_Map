@@ -22,6 +22,7 @@ import GradeBadge, { rankAmong } from './GradeBadge';
 import CommunityNeighborhoods from './CommunityNeighborhoods';
 import { percentileRank } from '@/lib/letterGrade';
 import { loadNeighborhoodData } from '@/lib/loadNeighborhoodData';
+import { fetchJson } from '@/lib/dataFetch';
 import { cityForDistrictId } from '@/lib/geo';
 import type { ListingPrefs } from '@/lib/listingLinks';
 import type { Neighborhood } from '@/types/neighborhood';
@@ -154,11 +155,13 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, review
   }, [expandedIndex]);
   const [allNeighborhoods, setAllNeighborhoods] = useState<Neighborhood[]>([]);
   const [radiusScoreSamples, setRadiusScoreSamples] = useState<Record<string, number[]>>({});
+  // The 1-mile comparison set failed to load, so a radius area can't be graded this visit
+  const [radiusSamplesUnavailable, setRadiusSamplesUnavailable] = useState(false);
 
   useEffect(() => {
     Promise.all([
-      fetch('/data/affordability_stpaul.json').then((r) => (r.ok ? r.json() : null)) as Promise<AffordabilityFile | null>,
-      fetch('/data/affordability_mpls.json').then((r) => (r.ok ? r.json() : null)) as Promise<AffordabilityFile | null>,
+      fetchJson<AffordabilityFile>('/data/affordability_stpaul.json', (value) => !!value && typeof (value as AffordabilityFile).districts === 'object'),
+      fetchJson<AffordabilityFile>('/data/affordability_mpls.json', (value) => !!value && typeof (value as AffordabilityFile).districts === 'object'),
     ])
       .then(([stpaul, mpls]) => {
         setAffordability({ ...(stpaul?.districts || {}), ...(mpls?.districts || {}) });
@@ -184,10 +187,15 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, review
     // reads as unfairly harsh (routinely D/F even inside an "A" district) -
     // it needs its own distribution of other radius scores to rank against
     // instead. See pipeline/exports/export_radius_score_samples.py.
-    fetch('/data/radius_score_samples.json')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((samples) => setRadiusScoreSamples(samples || {}))
-      .catch(() => setRadiusScoreSamples({}));
+    fetchJson<Record<string, number[]>>('/data/radius_score_samples.json', (value) => {
+      if (!value || typeof value !== 'object') return false;
+      const rows = Object.values(value as Record<string, unknown>);
+      return rows.length > 0 && rows.every((row) => Array.isArray(row) && row.every((v) => typeof v === 'number'));
+    })
+      .then((samples) => {
+        setRadiusScoreSamples(samples ?? {});
+        setRadiusSamplesUnavailable(!samples || Object.keys(samples).length === 0);
+      });
   }, []);
 
   const comparisonPool = allNeighborhoods;
@@ -341,6 +349,11 @@ export default function NeighborhoodSidebar({ district, onSelectDistrict, review
         {personalWeights && (
           <div style={{ fontSize: '12px', color: '#999' }}>
             Overall score with equal weights: {Math.round(district.health_score)}. Grade reflects the overall score.
+          </div>
+        )}
+        {radiusSamplesUnavailable && district.is_radius && (
+          <div style={{ fontSize: '12px', color: '#8a6d3b' }}>
+            Grade unavailable: the 1-mile comparison data didn&apos;t load. Reload to try again.
           </div>
         )}
         <div style={{ fontSize: '12px', color: '#999' }}>

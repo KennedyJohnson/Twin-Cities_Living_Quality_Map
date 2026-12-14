@@ -95,6 +95,9 @@ export default function AddressSearch({ onAddressSelect, initialQuery }: Address
       );
 
       const response = await fetch(`/api/geocode?q=${encodeURIComponent(query)}`);
+      // The proxy answers 502 when it can't reach the geocoder: report that as a failed search,
+      // not as "no matching addresses"
+      if (!response.ok) throw new Error(`Address search unavailable (${response.status})`);
       const rawNominatimResults: SearchResult[] = await response.json();
       const nominatimResults = (Array.isArray(rawNominatimResults) ? rawNominatimResults : []).map((r) => ({
         ...r,

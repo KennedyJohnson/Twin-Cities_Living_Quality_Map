@@ -1,4 +1,5 @@
 import { getNeighborhoodMap } from '@/lib/loadNeighborhoodData';
+import { fetchJson, isFeatureCollection, isRecordArray } from '@/lib/dataFetch';
 import type { Neighborhood } from '@/types/neighborhood';
 
 interface PointInPolygonResult {
@@ -27,16 +28,16 @@ async function findDistrictInFile(
   url: string,
   point: { coordinates: [number, number] }
 ): Promise<PointInPolygonResult | null> {
-  const response = await fetch(url);
-  if (!response.ok) return null;
-  const geojson = await response.json();
+  const geojson = await fetchJson<{ features?: any[] }>(url, isFeatureCollection);
+  if (!geojson) return null;
 
-  for (const feature of geojson.features) {
+  for (const feature of geojson.features ?? []) {
+    if (!feature?.geometry || !Array.isArray(feature.geometry.coordinates?.[0])) continue;
     if (pointInPolygon(point, feature)) {
-      const districtId = feature.id || feature.properties.district_id;
+      const districtId = feature.id || feature.properties?.district_id;
       return {
         districtId,
-        districtName: feature.properties.district_name,
+        districtName: feature.properties?.district_name,
       };
     }
   }
@@ -130,9 +131,16 @@ let placeIndexCache: Promise<PlaceIndexEntry[]> | null = null;
 // from OSM.
 function loadPlaceIndex(): Promise<PlaceIndexEntry[]> {
   if (!placeIndexCache) {
-    placeIndexCache = fetch('/data/place_index.json')
-      .then((r) => (r.ok ? r.json() : []))
-      .catch(() => []);
+    placeIndexCache = fetchJson<unknown[]>('/data/place_index.json', isRecordArray, { timeoutMs: 20_000 })
+      .then((entries) => (entries ?? []).filter((entry): entry is PlaceIndexEntry => {
+        const row = entry as Partial<PlaceIndexEntry>;
+        return typeof row.name === 'string' && Number.isFinite(row.lat) && Number.isFinite(row.lon);
+      }))
+      .then((entries) => {
+        // A failed load isn't remembered: the next search tries the file again
+        if (!entries.length) placeIndexCache = null;
+        return entries;
+      });
   }
   return placeIndexCache;
 }
