@@ -956,7 +956,7 @@ function MapContent({
                 const geoJsonLayer = L.geoJSON(
                   { type: 'FeatureCollection', features } as any,
                   {
-                    pointToLayer: (feature, latlng) =>
+                    pointToLayer: (_feature, latlng) =>
                       useCanvas
                         ? L.circleMarker(latlng, {
                             renderer: canvasRendererRef.current!,
