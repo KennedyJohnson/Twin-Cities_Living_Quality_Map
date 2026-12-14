@@ -12,11 +12,13 @@
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
   },
   "dependencies": {
+    "@maplibre/maplibre-gl-leaflet": "^0.1.4",
     "@opennextjs/cloudflare": "^1.20.14",
     "@supabase/supabase-js": "^2.117.2",
     "@types/leaflet.markercluster": "^1.5.6",
     "leaflet": "^1.9.4",
     "leaflet.markercluster": "^1.5.3",
+    "maplibre-gl": "^5.24.1",
     "next": "^16.4.6",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
