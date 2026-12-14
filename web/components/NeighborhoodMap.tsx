@@ -347,6 +347,10 @@ function MapContent({
   // loader is kept in a ref for the hiddenSources effect to call.
   const loadOverlaysRef = useRef<null | (() => Promise<void>)>(null);
   const overlaysStartedRef = useRef(false);
+  // Parsed overlay features waiting for their layer to be switched on, and the builder that turns
+  // them into map layers (see buildOverlays in the map effect).
+  const pendingSourcesRef = useRef<Map<string, any[]>>(new Map());
+  const buildPendingRef = useRef<null | (() => Promise<void>)>(null);
   const onOverlaysLoadingChangeRef = useRef(onOverlaysLoadingChange);
   onOverlaysLoadingChangeRef.current = onOverlaysLoadingChange;
   const onMapClickRef = useRef(onMapClick);
@@ -528,6 +532,9 @@ function MapContent({
     // Turning a point/line layer on is what triggers its first download (see loadOverlays).
     if (anyPointLayerVisible(hiddenSources) && !overlaysStartedRef.current) {
       loadOverlaysRef.current?.().catch((err) => console.error('Failed to load map overlays:', err));
+    } else if (buildPendingRef.current) {
+      // The data is already in hand; this builds the layers of the source that was just switched on.
+      buildPendingRef.current().catch((err) => console.error('Failed to build map overlays:', err));
     }
   }, [hiddenSources]);
 
@@ -870,7 +877,14 @@ function MapContent({
         // Load point/line data-source layers (crime, crashes, transit, schools,
         // trails) as toggleable overlays. They all start hidden (see page.tsx's
         // initial hiddenSources), so the ~12MB of files is fetched the first time
-        // a visitor turns one on, not on every page load.
+        // a visitor turns one on, not on every page load. The files are parsed
+        // once, then only the sources that are actually on get built into map
+        // layers: building all ~40k markers (and 12k trail polylines) for layers
+        // nobody asked for is what made the first toggle take seconds.
+        const overlays: Record<string, L.Layer> = {};
+        const yieldToBrowser = () =>
+          new Promise<void>((resolve) => (window.requestIdleCallback ?? window.requestAnimationFrame)(() => resolve()));
+
         const loadOverlays = async () => {
           // Single-shot: the initial call and the legend toggle can both reach this.
           if (overlaysStartedRef.current) return;
@@ -885,78 +899,48 @@ function MapContent({
           }
         };
 
-        const buildOverlays = async () => {
-          const overlays: Record<string, L.Layer> = {};
-          labelEntriesRef.current = {};
-          labelGroupsRef.current = {};
-          trailEntriesRef.current = [];
-          const fetchedLayerFiles = await Promise.all(
-            POINT_LAYER_FILES.map(async ({ url }) => {
-              try {
-                const resp = await fetch(url);
-                if (!resp.ok) return null;
-                return { url, geojson: await resp.json() };
-              } catch (err) {
-                console.error(`Failed to load point layer ${url}:`, err);
-                return null;
-              }
-            })
-          );
-          // Yield to the browser between chunks below (instead of building all
-          // ~12MB of markers across every file in one uninterrupted synchronous
-          // pass) so the main thread stays responsive - otherwise the map
-          // looks loaded (isLoading already cleared above) but freezes for a
-          // beat before it responds to clicks/drags.
-          const yieldToBrowser = () =>
-            new Promise<void>((resolve) => (window.requestIdleCallback ?? window.requestAnimationFrame)(() => resolve()));
+        // Turn one source's parsed features into a map layer. Safe to call again only after a
+        // rebuild; the features are dropped from the pending map once used.
+        const buildSource = async (source: string) => {
+          const features = pendingSourcesRef.current.get(source);
+          if (!features || !features.length) return;
+          pendingSourcesRef.current.delete(source);
+          await yieldToBrowser();
+          if (cancelled) return;
 
-          for (const fetched of fetchedLayerFiles) {
-            if (!fetched || cancelled) continue;
-            const { url, geojson } = fetched;
-            try {
-              const bySource: Record<string, any[]> = {};
-              for (const feature of geojson.features || []) {
-                const source = feature.properties?.source || 'other';
-                (bySource[source] = bySource[source] || []).push(feature);
-              }
+          const color = POINT_LAYER_COLORS[source] || '#666';
+          const label = POINT_LAYER_LABELS[source] || source;
+          const isLines = features[0]?.geometry?.type === 'LineString';
 
-              for (const [source, features] of Object.entries(bySource)) {
-                await yieldToBrowser();
-                if (cancelled) break;
-                const color = POINT_LAYER_COLORS[source] || '#666';
-                const label = POINT_LAYER_LABELS[source] || source;
-                const isLines = features[0]?.geometry?.type === 'LineString';
-
-                if (isLines) {
-                  // Trails/paths: individual polylines (no clustering), kept
-                  // in trailEntriesRef so renderTrails() can filter each one
-                  // to the search radius when a place is selected.
-                  if (!trailGroupRef.current) {
-                    trailGroupRef.current = L.layerGroup().addTo(map);
-                    overlays[label] = trailGroupRef.current;
-                  } else if (!overlays[label]) {
-                    overlays[label] = trailGroupRef.current;
-                  }
-                  for (const feature of features) {
-                    const coords = (feature.geometry?.coordinates || []) as [number, number][];
-                    if (coords.length < 2) continue;
-                    const latlngs = coords.map(([lon, lat]) => L.latLng(lat, lon));
-                    const polyline = L.polyline(latlngs, { color, weight: 2, opacity: 0.6 });
-                    const featLabel = feature.properties?.label || source;
-                    const details = feature.properties?.details as Record<string, string | number> | undefined;
-                    let html = `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(String(featLabel))}</div>`;
-                    if (details && Object.keys(details).length > 0) {
-                      html += '<table style="font-size:12px;">';
-                      for (const [key, value] of Object.entries(details)) {
-                        html += `<tr><td style="color:#666;padding-right:8px;vertical-align:top;">${escapeHtml(key)}</td><td>${escapeHtml(String(value))}</td></tr>`;
-                      }
-                      html += '</table>';
-                    }
-                    polyline.bindPopup(html, { maxWidth: 280 });
-                    trailEntriesRef.current.push({ layer: polyline, latlngs, source });
-                  }
-                  continue;
+          if (isLines) {
+            // Trails/paths: individual polylines (no clustering), kept
+            // in trailEntriesRef so renderTrails() can filter each one
+            // to the search radius when a place is selected.
+            if (!trailGroupRef.current) {
+              trailGroupRef.current = L.layerGroup().addTo(map);
+              layersToClean.push(trailGroupRef.current);
+            }
+            overlays[label] = trailGroupRef.current;
+            for (const feature of features) {
+              const coords = (feature.geometry?.coordinates || []) as [number, number][];
+              if (coords.length < 2) continue;
+              const latlngs = coords.map(([lon, lat]) => L.latLng(lat, lon));
+              const polyline = L.polyline(latlngs, { color, weight: 2, opacity: 0.6 });
+              const featLabel = feature.properties?.label || source;
+              const details = feature.properties?.details as Record<string, string | number> | undefined;
+              let html = `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(String(featLabel))}</div>`;
+              if (details && Object.keys(details).length > 0) {
+                html += '<table style="font-size:12px;">';
+                for (const [key, value] of Object.entries(details)) {
+                  html += `<tr><td style="color:#666;padding-right:8px;vertical-align:top;">${escapeHtml(key)}</td><td>${escapeHtml(String(value))}</td></tr>`;
                 }
+                html += '</table>';
+              }
+              polyline.bindPopup(html, { maxWidth: 280 });
+              trailEntriesRef.current.push({ layer: polyline, latlngs, source });
+            }
+            return;
+          }
 
                 // Point sources: collect markers per label now; renderAllLabels()
                 // decides, per zoom level, which local groups exceed
@@ -1018,6 +1002,7 @@ function MapContent({
                   const group = L.layerGroup().addTo(map);
                   labelGroupsRef.current[label] = group;
                   overlays[label] = group;
+                  layersToClean.push(group);
                 }
                 const group = labelGroupsRef.current[label];
                 for (let i = 0; i < features.length; i++) {
@@ -1040,19 +1025,59 @@ function MapContent({
                   // canvas layer (no DOM icon to rebuild) and also disables hit
                   // testing for markers that are currently filtered out.
                 }
+        };
+
+        // Parse every overlay file and group the features by source, then build the layers that are        // already switched on. The rest are kept parsed in pendingSourcesRef until they are.
+        const buildOverlays = async () => {
+          labelEntriesRef.current = {};
+          labelGroupsRef.current = {};
+          trailEntriesRef.current = [];
+          pendingSourcesRef.current = new Map();
+          const fetchedLayerFiles = await Promise.all(
+            POINT_LAYER_FILES.map(async ({ url }) => {
+              try {
+                const resp = await fetch(url);
+                if (!resp.ok) return null;
+                return { url, geojson: await resp.json() };
+              } catch (err) {
+                console.error(`Failed to load point layer ${url}:`, err);
+                return null;
               }
-            } catch (err) {
-              console.error(`Failed to load point layer ${url}:`, err);
+            })
+          );
+
+          for (const fetched of fetchedLayerFiles) {
+            if (!fetched || cancelled) continue;
+            for (const feature of fetched.geojson.features || []) {
+              const source = feature.properties?.source || 'other';
+              const list = pendingSourcesRef.current.get(source);
+              if (list) list.push(feature);
+              else pendingSourcesRef.current.set(source, [feature]);
             }
           }
 
-          renderAllLabels();
-          renderTrails();
+          buildPendingRef.current = buildPending;
+          await buildPending();
+        };
 
-          if (cancelled) return;
-
-          for (const layer of Object.values(overlays)) {
-            layersToClean.push(layer);
+        // Build the layers of every switched-on source that hasn't been built yet.
+        const buildPending = async () => {
+          const waiting = [...pendingSourcesRef.current.keys()].filter((s) => !hiddenSourcesRef.current.has(s));
+          if (!waiting.length) return;
+          // Trails are the heaviest (12k polylines): do them last so the points show first.
+          waiting.sort((a, b) => Number(a === 'trails') - Number(b === 'trails'));
+          onOverlaysLoadingChangeRef.current?.(true);
+          try {
+            // Give the "loading" note a frame to paint before the main thread gets busy.
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+            for (const source of waiting) {
+              if (cancelled) return;
+              await buildSource(source);
+            }
+            renderAllLabels();
+            renderTrails();
+          } finally {
+            onOverlaysLoadingChangeRef.current?.(false);
           }
         };
         loadOverlaysRef.current = loadOverlays;
