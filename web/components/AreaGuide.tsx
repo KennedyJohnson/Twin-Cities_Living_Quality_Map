@@ -95,7 +95,7 @@ export function CommuteLine({ from }: { from: { lat: number; lon: number } | nul
   const c = estimateCommute(from, work);
   return (
     <div style={{ fontSize: '12px', color: '#444', marginTop: '4px' }}>
-      ~{c.miles.toFixed(1)} mi · 🚗 ~{c.driveMin} min · 🚌 ~{c.transitMin} min · 🚲 ~{c.bikeMin} min
+      ~{c.miles.toFixed(1)} mi · drive ~{c.driveMin} min · transit ~{c.transitMin} min · bike ~{c.bikeMin} min
     </div>
   );
 }

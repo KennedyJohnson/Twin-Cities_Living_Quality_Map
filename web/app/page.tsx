@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ListingPrefs } from '@/lib/listingLinks';
 import { getNeighborhoodById } from '@/lib/loadNeighborhoodData';
-import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import NeighborhoodSidebar from '@/components/NeighborhoodSidebar';
 import CompareSidebar from '@/components/CompareSidebar';
@@ -60,7 +59,7 @@ export default function Home() {
   const [hiddenSources, setHiddenSources] = useState<Set<string>>(
     () => new Set(Object.keys(POINT_LAYER_LABELS))
   );
-  const [sidebarWidth, setSidebarWidth] = useState(320);
+  const [sidebarWidth, setSidebarWidth] = useState(380);
   const [isDraggingSidebar, setIsDraggingSidebar] = useState(false);
   const dragStateRef = useRef<{ startX: number; startWidth: number } | null>(null);
 
@@ -507,67 +506,7 @@ export default function Home() {
 
   return (
     <div className="container">
-      <div className="map-container">
-        <PanelBoundary title="The map">
-          <NeighborhoodMap
-            onDistrictSelect={handleDistrictSelect}
-            selectedDistrict={selectedDistrict}
-            compareDistrict={compareDistrict}
-            compareArmed={compareArmed}
-            flyToLocation={flyToLocation}
-            searchMarker={searchMarker}
-            onClearSearchMarker={deselectPlace}
-            onMapClick={handleMapClick}
-            scoreMetric={scoreMetric}
-            colorMetric={colorMetric}
-            onPlaceScoreComputed={setSelectedDistrict}
-            hiddenSources={hiddenSources}
-            onOverlaysLoadingChange={setOverlaysLoading}
-            matchWeights={mapWeights}
-            excludedDistrictIds={excludedDistrictIds}
-            matchRegions={matchRegions}
-            activeRegionId={activeRegionId}
-            onSelectRegion={handleSelectRegion}
-            apartmentBuildingsVisible={apartmentBuildingsVisible}
-            onSelectApartmentBuilding={handleSelectApartmentBuilding}
-            housesVisible={housesVisible}
-            highlightedGrade={highlightedGrade}
-          />
-        </PanelBoundary>
-        <Legend
-          scoreMetric={scoreMetric}
-          colorMetric={colorMetric}
-          hiddenSources={hiddenSources}
-          layersLoading={overlaysLoading}
-          onHoverGrade={setHoveredGrade}
-          pinnedGrade={pinnedGrade}
-          onClickGrade={(grade) => setPinnedGrade((prev) => (prev === grade ? null : grade))}
-          onToggleSource={(key) => {
-            // A manual toggle overrides the auto-reveal bookkeeping so
-            // deselecting the place later doesn't fight the user's own choice.
-            autoRevealedSourcesRef.current.delete(key);
-            componentRevealedSourcesRef.current.delete(key);
-            userOverriddenSourcesRef.current.add(key);
-            setHiddenSources((prev) => {
-              const next = new Set(prev);
-              if (next.has(key)) next.delete(key);
-              else next.add(key);
-              return next;
-            });
-          }}
-          onDeselectAll={(allKeys) => {
-            autoRevealedSourcesRef.current = new Set();
-            componentRevealedSourcesRef.current = new Set();
-            userOverriddenSourcesRef.current = new Set();
-            setHiddenSources(new Set(allKeys));
-            setApartmentBuildingsVisible(false);
-            setHousesVisible(false);
-          }}
-          apartmentBuildingsVisible={apartmentBuildingsVisible}
-          onToggleApartmentBuildings={() => setApartmentBuildingsVisible((v) => !v)}
-          housesVisible={housesVisible}
-          onToggleHouses={() => setHousesVisible((v) => !v)}
-        />
+      <div className={`map-pane${optionsOpen ? ' options-open' : ''}${matchFinderOpen ? ' match-finder-active' : ''}`}>
         <div className={`map-controls-stack${matchFinderOpen ? ' match-finder-active' : ''}${optionsOpen ? ' options-open' : ''}`}>
           {!matchFinderOpen && (
             <>
@@ -594,7 +533,7 @@ export default function Home() {
               }
             }}
           >
-            {matchFinderOpen ? 'Close Find Your Match' : personalActive ? '🔍 Find Your Match · your weights on' : '🔍 Find Your Match'}
+            {matchFinderOpen ? 'Close Find Your Match' : personalActive ? 'Find Your Match · your weights on' : 'Find Your Match'}
           </button>
           {matchFinderOpen && (
             <MatchFinder
@@ -654,20 +593,68 @@ export default function Home() {
             </div>
           )}
         </div>
-        <nav className="map-nav">
-          {/* Short labels swap in on narrow maps so the pill doesn't wrap into the legend. */}
-          {([
-            ['/trends', 'Trends', 'Trends'],
-            ['/home-value-model', 'Home Price Trends', 'Home Prices'],
-            ['/score-drivers', 'Score Drivers', 'Drivers'],
-            ['/about', 'Methods & Data Sources', 'Methods'],
-          ] as const).map(([href, long, short]) => (
-            <Link key={href} href={href} title={long}>
-              <span className="nav-long">{long}</span>
-              <span className="nav-short">{short}</span>
-            </Link>
-          ))}
-        </nav>
+        <Legend
+          scoreMetric={scoreMetric}
+          colorMetric={colorMetric}
+          hiddenSources={hiddenSources}
+          layersLoading={overlaysLoading}
+          onHoverGrade={setHoveredGrade}
+          pinnedGrade={pinnedGrade}
+          onClickGrade={(grade) => setPinnedGrade((prev) => (prev === grade ? null : grade))}
+          onToggleSource={(key) => {
+            // A manual toggle overrides the auto-reveal bookkeeping so
+            // deselecting the place later doesn't fight the user's own choice.
+            autoRevealedSourcesRef.current.delete(key);
+            componentRevealedSourcesRef.current.delete(key);
+            userOverriddenSourcesRef.current.add(key);
+            setHiddenSources((prev) => {
+              const next = new Set(prev);
+              if (next.has(key)) next.delete(key);
+              else next.add(key);
+              return next;
+            });
+          }}
+          onDeselectAll={(allKeys) => {
+            autoRevealedSourcesRef.current = new Set();
+            componentRevealedSourcesRef.current = new Set();
+            userOverriddenSourcesRef.current = new Set();
+            setHiddenSources(new Set(allKeys));
+            setApartmentBuildingsVisible(false);
+            setHousesVisible(false);
+          }}
+          apartmentBuildingsVisible={apartmentBuildingsVisible}
+          onToggleApartmentBuildings={() => setApartmentBuildingsVisible((v) => !v)}
+          housesVisible={housesVisible}
+          onToggleHouses={() => setHousesVisible((v) => !v)}
+        />
+        <div className="map-container">
+          <PanelBoundary title="The map">
+            <NeighborhoodMap
+              onDistrictSelect={handleDistrictSelect}
+              selectedDistrict={selectedDistrict}
+              compareDistrict={compareDistrict}
+              compareArmed={compareArmed}
+              flyToLocation={flyToLocation}
+              searchMarker={searchMarker}
+              onClearSearchMarker={deselectPlace}
+              onMapClick={handleMapClick}
+              scoreMetric={scoreMetric}
+              colorMetric={colorMetric}
+              onPlaceScoreComputed={setSelectedDistrict}
+              hiddenSources={hiddenSources}
+              onOverlaysLoadingChange={setOverlaysLoading}
+              matchWeights={mapWeights}
+              excludedDistrictIds={excludedDistrictIds}
+              matchRegions={matchRegions}
+              activeRegionId={activeRegionId}
+              onSelectRegion={handleSelectRegion}
+              apartmentBuildingsVisible={apartmentBuildingsVisible}
+              onSelectApartmentBuilding={handleSelectApartmentBuilding}
+              housesVisible={housesVisible}
+              highlightedGrade={highlightedGrade}
+            />
+          </PanelBoundary>
+        </div>
       </div>
       <div className="sidebar-wrapper" ref={sidebarRef} style={{ width: sidebarWidth }}>
         <div
@@ -675,7 +662,6 @@ export default function Home() {
           onMouseDown={handleResizeStart}
         />
         <div className="hero-banner">
-          <div className="hero-title">Twin Cities Living Quality Map</div>
           <div className="hero-subtitle">
             Safety, economic profile, transportation, amenities &amp; opportunity:{' '}
             <span className="hero-callout">search any address for its 1-mile radius score.</span>

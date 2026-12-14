@@ -5,16 +5,16 @@ import DataFreshness from '@/components/DataFreshness';
 export default function DataSourcesSection() {
   return (
     <section id="data-sources">
-      <h2 style={{ fontSize: '20px', fontWeight: 700, marginTop: '40px', marginBottom: '12px' }}>
+      <h2>
         Data Sources
       </h2>
       <DataFreshness inline />
 
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         Data is refreshed automatically on the 1st of every month via a scheduled GitHub Actions pipeline run.
       </p>
       {/* Keep in sync with every external API the pipeline fetches from (see pipeline/cleaners, pipeline/core) */}
-      <ul style={{ paddingLeft: '20px', marginBottom: '24px' }}>
+      <ul>
         <TechRow name="City of St. Paul Open Data" href="https://information.stpaul.gov/" use="crime, permits" />
         <TechRow name="City of Minneapolis Open Data" href="https://opendata.minneapolismn.gov/" use="crime, permits" />
         <TechRow name="OpenStreetMap" href="https://www.openstreetmap.org/" use="trails, transit stops, schools, grocery stores, restaurants/bars, healthcare facilities, entertainment venues, apartment buildings, street network (Walk/Bike Score), and the named-place search index" />
@@ -28,23 +28,23 @@ export default function DataSourcesSection() {
         <TechRow name="FEMA National Risk Index" href="https://hazards.fema.gov/nri/" use="natural hazard risk score by census tract" />
         <TechRow name="OpenFreeMap" href="https://openfreemap.org/" use="the vector basemap tiles, drawn by MapLibre: no API key, OpenStreetMap-based (© OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors)" />
       </ul>
-      <p style={{ fontSize: '13px', color: '#666', marginBottom: '24px' }}>
+      <p className="page-note">
         Files under <code>web/public/data/</code> and the houses table are derived from OpenStreetMap,
-        © <a href="https://www.openstreetmap.org/copyright" style={{ color: '#1f5f7a' }}>OpenStreetMap
+        © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap
         contributors</a>, licensed{' '}
-        <a href="https://opendatacommons.org/licenses/odbl/1-0/" style={{ color: '#1f5f7a' }}>ODbL 1.0</a>.
+        <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.
       </p>
-      <p style={{ fontSize: '12px', color: '#999', marginBottom: '24px' }}>
+      <p className="page-note page-note-small">
         St. Paul&apos;s crime data has no geocoded address in the source, only a district, so
         individual crime incidents aren&apos;t plotted as markers on the map (Minneapolis crime
         does include real coordinates and is plotted). St. Paul crime still fully feeds the
         Safety index and district-level Crime Rate metric.
       </p>
 
-      <h3 style={{ fontSize: '16px', fontWeight: 600, marginTop: '24px', marginBottom: '12px' }}>
+      <h3>
         Built With
       </h3>
-      <ul style={{ paddingLeft: '20px', marginBottom: '24px' }}>
+      <ul>
         <TechRow name="Next.js" use="the frontend app and page routing" />
         <TechRow name="React" use="the UI components" />
         <TechRow name="TypeScript" use="type-checked frontend code" />

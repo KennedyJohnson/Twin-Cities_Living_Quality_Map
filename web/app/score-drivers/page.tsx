@@ -4,19 +4,19 @@ import ScoreValidation from '@/components/ScoreValidation';
 
 export default function ScoreDriversPage() {
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '32px 20px', lineHeight: 1.6 }}>
-      <Link href="/" style={{ fontSize: '13px', color: '#1f5f7a' }}>
+    <div className="page">
+      <Link href="/" className="page-back">
         ← Back to map
       </Link>
-      <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '12px 0 24px' }}>
+      <h1 className="page-title">
         What Actually Drives the Score
       </h1>
 
-      <p style={{ marginBottom: '12px' }}>
+      <p className="page-lead">
         Nominal weights don&apos;t say which inputs actually move the score: a metric that barely
         differs between districts moves nothing, whatever its weight. To measure realized influence,
         we fit a linear surrogate model to each score across the 28 districts and explain it with{' '}
-        <a href="https://shap.readthedocs.io" target="_blank" rel="noopener noreferrer" style={{ color: '#1f5f7a' }}>SHAP</a>.
+        <a href="https://shap.readthedocs.io" target="_blank" rel="noopener noreferrer">SHAP</a>.
         Each bar is an input&apos;s average absolute SHAP value: how many points it typically
         pushes a district above or below the average, shown as a share of all inputs combined.
         Inputs are correlated (e.g. poverty, income, and chronic disease move together), so credit

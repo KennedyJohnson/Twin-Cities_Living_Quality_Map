@@ -53,7 +53,7 @@ const fmtK = (v: number) => `$${Math.round(v / 1000)}K`;
 const fmtP = (p: number) => (p < 0.001 ? 'p < 0.001' : `p = ${p.toFixed(3)}`);
 
 function H2({ children }: { children: React.ReactNode }) {
-  return <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: '36px', marginBottom: '12px' }}>{children}</h2>;
+  return <h2>{children}</h2>;
 }
 
 const note = { marginBottom: '20px', fontSize: '14px', color: '#555' } as const;
@@ -93,19 +93,19 @@ export default function HomeValueModelPage() {
   const valueCorr = c?.correlations[0];
 
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '32px 20px', lineHeight: 1.6 }}>
-      <Link href="/" style={{ fontSize: '13px', color: PURPLE }}>← Back to map</Link>
+    <div className="page">
+      <Link href="/" className="page-back">← Back to map</Link>
 
       {error && <p style={{ color: '#c0392b' }}>Couldn&apos;t load the results.</p>}
       {!data && !error && <p style={{ color: '#888' }}>Loading…</p>}
 
       {c && cheapest && priciest && valueCorr && (
         <>
-          <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '12px 0 20px' }}>
+          <h1 className="page-title">
             The Twin Cities&apos; Neighborhood Price Gap Narrowed, {c.start_year}–{c.end_year}
           </h1>
 
-          <div style={{ background: '#f6f5fb', borderLeft: `4px solid ${PURPLE}`, borderRadius: '6px', padding: '14px 16px', marginBottom: '16px' }}>
+          <div className="callout">
             Across {c.districts.length} St. Paul and Minneapolis districts, the cheapest quarter in {c.start_year}{' '}
             appreciated <strong>{cheapest.mean_growth_pct.toFixed(0)}%</strong> by {c.end_year}, and the most expensive
             quarter appreciated <strong>{priciest.mean_growth_pct.toFixed(0)}%</strong>. The priciest district was worth{' '}

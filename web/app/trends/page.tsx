@@ -9,23 +9,23 @@ import PanelBoundary from '@/components/PanelBoundary';
 
 function SectionTitle({ children, subtitle }: { children: React.ReactNode; subtitle: string }) {
   return (
-    <div style={{ marginBottom: '12px' }}>
-      <h2 style={{ fontSize: '18px', fontWeight: 700 }}>{children}</h2>
-      <p style={{ fontSize: '12px', color: '#999' }}>{subtitle}</p>
+    <div className="section-heading">
+      <h2>{children}</h2>
+      <p className="section-subtitle">{subtitle}</p>
     </div>
   );
 }
 
 export default function TrendsPage() {
   return (
-    <div style={{ maxWidth: '900px', margin: '0 auto', padding: '20px' }}>
-      <Link href="/" style={{ fontSize: '13px', color: '#1f5f7a' }}>
+    <div className="page page-wide">
+      <Link href="/" className="page-back">
         ← Back to map
       </Link>
-      <h1 style={{ fontSize: '20px', fontWeight: 700, margin: '8px 0 4px' }}>
+      <h1 className="page-title">
         Trends Over Time
       </h1>
-      <p style={{ fontSize: '12px', color: '#666', marginBottom: '20px', lineHeight: 1.4 }}>
+      <p className="page-lead">
         Citywide totals per year, scaled per 1,000 residents (using each city&apos;s current Census
         population) so St. Paul and Minneapolis are comparable despite their different population
         sizes, grouped by the same component score categories used for the Living Quality Score on
@@ -37,7 +37,7 @@ export default function TrendsPage() {
         <SectionTitle subtitle="Which districts changed the most, first year to latest, on the metrics with real year-by-year history">
           Biggest Changes Over Time
         </SectionTitle>
-        <p style={{ fontSize: '12px', color: '#666', marginBottom: '16px', lineHeight: 1.4 }}>
+        <p className="page-note">
           This isn&apos;t the full Living Quality Score over time: most of its inputs (schools,
           transit, crash rate, chronic disease, etc.) are single-snapshot data with no historical
           archive to compare against. Only crime, permits, and the Census Economic Profile fields

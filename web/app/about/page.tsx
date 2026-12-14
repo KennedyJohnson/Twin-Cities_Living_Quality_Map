@@ -3,30 +3,30 @@ import DataSourcesSection from '@/components/DataSourcesSection';
 
 export default function AboutPage() {
   return (
-    <div style={{ maxWidth: '800px', margin: '0 auto', padding: '32px 20px', lineHeight: 1.6 }}>
-      <Link href="/" style={{ fontSize: '13px', color: '#1f5f7a' }}>
+    <div className="page">
+      <Link href="/" className="page-back">
         ← Back to map
       </Link>
-      <h1 style={{ fontSize: '24px', fontWeight: 700, margin: '12px 0 24px' }}>
+      <h1 className="page-title">
         Methods &amp; Data Sources
       </h1>
 
-      <p style={{ marginBottom: '20px' }}>
+      <p className="page-lead">
         The Twin Cities Living Quality Map is a data pipeline and interactive dashboard built to
         explore public safety, development, amenities and services, and housing affordability across St.
         Paul and Minneapolis districts, combining open government data, OpenStreetMap, Census, and
         MnDOT/CDC figures into a single comparable Living Quality Score per district. See below for the
         scoring methodology,{' '}
-        <a href="#data-sources" style={{ color: '#1f5f7a' }}>Data Sources</a> (bottom of this page) for where the data comes from and the tech stack,{' '}
-        <Link href="/score-drivers" style={{ color: '#1f5f7a' }}>Score Drivers</Link> for what actually moves the score,{' '}
-        <Link href="/trends" style={{ color: '#1f5f7a' }}>Trends</Link> for the underlying data over
+        <a href="#data-sources">Data Sources</a> (bottom of this page) for where the data comes from and the tech stack,{' '}
+        <Link href="/score-drivers">Score Drivers</Link> for what actually moves the score,{' '}
+        <Link href="/trends">Trends</Link> for the underlying data over
         time, and{' '}
-        <Link href="/home-value-model" style={{ color: '#1f5f7a' }}>Home Prices</Link>{' '}
+        <Link href="/home-value-model">Home Prices</Link>{' '}
         for how the price gap between neighborhoods narrowed from 2017 to 2024, and whether public
         Census data can predict home prices.
       </p>
 
-      <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
+      <p className="page-note">
         The Living Quality Score is an <strong>estimate</strong> produced by the methodology and
         algorithms described on this page. It is <strong>not a definitive or deterministic measure
         of quality of life</strong>, and it is not an official rating by either city. It reflects a
@@ -37,7 +37,7 @@ export default function AboutPage() {
         Hennepin County, or any other government agency.
       </p>
 
-      <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
+      <p className="page-note">
         The score also tracks neighborhood demographics closely: across the 28 districts, poverty rate
         and racial/ethnic diversity alone explain about 60% of the variation in the overall score.
         Part of that reflects real differences in conditions, but part is how the inputs are built. CDC
@@ -47,41 +47,41 @@ export default function AboutPage() {
         &quot;these measures are less favorable here,&quot; not as a judgment of the people who live there.
       </p>
 
-      <p style={{ marginBottom: '20px', fontSize: '14px', color: '#666', fontStyle: 'italic' }}>
+      <p className="page-note">
         This is a description of places, not of the people who live in them. Don&apos;t use it to screen
         tenants or decide who may live somewhere.
       </p>
 
-      <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: '32px', marginBottom: '12px' }}>
+      <h2>
         Why Just St. Paul and Minneapolis?
       </h2>
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         Mainly because St. Paul and Minneapolis publish genuinely comparable free, open data:
         matching crime/permit feeds, the same Census geography, similar OSM/CDC/MnDOT coverage.
         Adding a third city means finding one whose open data holds up to that same standard, so
         every district stays on the same 0–100 scale.
       </p>
 
-      <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: '32px', marginBottom: '12px' }}>
+      <h2>
         Author
       </h2>
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         Built by Kennedy Johnson. More projects at{' '}
-        <a href="https://kennedyjohnson.github.io/" target="_blank" rel="noopener noreferrer" style={{ color: '#1f5f7a' }}>
+        <a href="https://kennedyjohnson.github.io/" target="_blank" rel="noopener noreferrer">
           kennedyjohnson.github.io
         </a>.
       </p>
 
-      <h2 style={{ fontSize: '18px', fontWeight: 600, marginTop: '32px', marginBottom: '12px' }}>
+      <h2>
         How We Calculate the Overall Score and Each Component
       </h2>
 
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         Every district gets an overall <strong>Living Quality Score</strong> (0–100) built from five
         component indices, each also scored 0–100:
       </p>
 
-      <ul style={{ marginBottom: '24px', paddingLeft: '20px' }}>
+      <ul>
         <li><strong>Safety &amp; Health (20%)</strong>: crime rate, pedestrian/cyclist crash rate, natural hazard risk, and chronic disease burden (obesity/diabetes prevalence), all inverted</li>
         <li><strong>Opportunity (20%)</strong>: building permit rate per capita, unemployment rate (inverted), and Zillow for-sale home-listing tightness (fewer listings relative to population reads as a tighter, more in-demand market)</li>
         <li><strong>Amenities &amp; Services (20%)</strong>: schools, grocery stores, restaurants/bars, healthcare access, and entertainment venues (movie theaters, performing-arts venues, museums/galleries, nightlife, bowling/arcades), blended 85/15 with a Census broadband/internet-access rate</li>
@@ -89,7 +89,7 @@ export default function AboutPage() {
         <li><strong>Economic Profile (20%)</strong>: Census median home value, rent, poverty rate, and housing cost burden (all inverted), plus median household income and homeownership rate</li>
       </ul>
 
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         All 28 districts across both cities (17 St. Paul District Councils + 11 Minneapolis
         Communities) are normalized together in one pool, not city-by-city, so a &quot;72&quot; means
         the same thing in either city. Crime and permit counts are restricted to a shared trailing
@@ -98,10 +98,10 @@ export default function AboutPage() {
         looks safer or more active than it really is.
       </p>
 
-      <h3 style={{ fontSize: '16px', fontWeight: 600, marginTop: '24px', marginBottom: '12px' }}>
+      <h3>
         How a District Score Is Built
       </h3>
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         Raw counts (crime incidents, permits, etc.) first become a rate per 1,000 residents, so a
         small district isn&apos;t unfairly penalized against a large one. Each rate is then
         normalized against every other district with a z-score, squashed through a logistic curve
@@ -111,7 +111,7 @@ export default function AboutPage() {
         or ceiling. Metrics where a higher raw number is worse (crime rate, traffic volume,
         housing cost) are inverted first, so a lower rate produces a higher score.
       </p>
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         Within a component, each metric&apos;s normalized value is weight-averaged into that
         component&apos;s index, and the five indices are then blended into the overall Living
         Quality Score using the equal 20/20/20/20/20 weights above, chosen deliberately to avoid
@@ -120,10 +120,10 @@ export default function AboutPage() {
         you can weigh them differently yourself.
       </p>
 
-      <h3 style={{ fontSize: '16px', fontWeight: 600, marginTop: '24px', marginBottom: '12px' }}>
+      <h3>
         1-Mile Radius Scores
       </h3>
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         Clicking anywhere on the map or searching an address scores that point&apos;s 1-mile
         radius instead of the enclosing district, comparing it against a dense grid of thousands
         of other 1-mile circles sampled across the same city, not whole-district averages, which
@@ -138,10 +138,10 @@ export default function AboutPage() {
         already in that index.
       </p>
 
-      <h3 style={{ fontSize: '16px', fontWeight: 600, marginTop: '24px', marginBottom: '12px' }}>
+      <h3>
         Ranks and Map Colors
       </h3>
-      <p style={{ marginBottom: '20px' }}>
+      <p>
         Because every metric is z-scored and squashed onto 0–100, scores bunch up around 50: the
         top district overall sits in the low 60s. So the detail panel shows each district&apos;s rank
         among all 28 (for example &quot;#2 of 28&quot;) next to its score rather than a letter grade.

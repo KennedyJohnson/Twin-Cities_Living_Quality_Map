@@ -29,46 +29,45 @@ export default function TopDistrictsRanking({ onSelectDistrict, personalWeights 
   if (pool.length === 0) return null;
 
   return (
-    <div style={{ marginTop: '20px' }}>
-      <div style={{ fontSize: '13px', fontWeight: 600, marginBottom: '10px', color: '#666' }}>
-        Top Districts
+    <div className="top-districts">
+      <div className="top-districts-title">Top Districts</div>
+      <div className="top-districts-grid">
+        {SCORE_METRIC_KEYS.map((metric) => {
+          const weighted = metric === 'health_score' && personalWeights != null;
+          const scoreOf = (n: Neighborhood) =>
+            weighted ? computeMatchScore(n, personalWeights) : getScoreValue(n, metric);
+          const top3 = [...pool]
+            .filter((n) => scoreOf(n) != null)
+            .sort((a, b) => scoreOf(b) - scoreOf(a))
+            .slice(0, 3);
+
+          if (top3.length === 0) return null;
+
+          return (
+            <section key={metric} className="top-district-group">
+              <h3 className="top-district-metric">
+                {weighted ? 'Your Weighted Score' : SCORE_METRIC_LABELS[metric]}
+              </h3>
+              <ol className="top-district-list">
+                {top3.map((n, i) => (
+                  <li key={n.district_id}>
+                    <button
+                      type="button"
+                      className="top-district-row"
+                      onClick={() => onSelectDistrict?.(n)}
+                      disabled={!onSelectDistrict}
+                    >
+                      <span className="top-district-rank">{i + 1}</span>
+                      <span className="top-district-name">{n.district_name}</span>
+                      <span className="top-district-score">{Math.round(scoreOf(n))}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          );
+        })}
       </div>
-      {SCORE_METRIC_KEYS.map((metric) => {
-        const weighted = metric === 'health_score' && personalWeights != null;
-        const scoreOf = (n: Neighborhood) =>
-          weighted ? computeMatchScore(n, personalWeights) : getScoreValue(n, metric);
-        const top3 = [...pool]
-          .filter((n) => scoreOf(n) != null)
-          .sort((a, b) => scoreOf(b) - scoreOf(a))
-          .slice(0, 3);
-
-        if (top3.length === 0) return null;
-
-        return (
-          <div key={metric} style={{ marginBottom: '14px' }}>
-            <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--accent)', marginBottom: '6px' }}>
-              {weighted ? 'Your Weighted Score' : SCORE_METRIC_LABELS[metric]}
-            </div>
-            <ol style={{ margin: 0, paddingLeft: '18px' }}>
-              {top3.map((n) => (
-                <li key={n.district_id} style={{ fontSize: '12px', marginBottom: '3px' }}>
-                  <span
-                    onClick={() => onSelectDistrict?.(n)}
-                    style={{
-                      color: onSelectDistrict ? '#756bb1' : undefined,
-                      cursor: onSelectDistrict ? 'pointer' : undefined,
-                      textDecoration: onSelectDistrict ? 'underline' : undefined,
-                    }}
-                  >
-                    {n.district_name}
-                  </span>{' '}
-                  <span style={{ color: '#999' }}>({Math.round(scoreOf(n))})</span>
-                </li>
-              ))}
-            </ol>
-          </div>
-        );
-      })}
     </div>
   );
 }

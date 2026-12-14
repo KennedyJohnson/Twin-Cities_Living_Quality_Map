@@ -15,7 +15,7 @@ interface ScoreSelectorProps {
 export default function ScoreSelector({ value, onChange, colorMetric, onColorMetricChange }: ScoreSelectorProps) {
   return (
     <div className="score-selector">
-      <label htmlFor="score-metric-select" style={{ fontSize: '12px', fontWeight: 600, color: '#666', display: 'block', marginBottom: '4px' }}>
+      <label htmlFor="score-metric-select" className="score-selector-label">
         Color districts by
       </label>
       <select
@@ -29,17 +29,6 @@ export default function ScoreSelector({ value, onChange, colorMetric, onColorMet
             onColorMetricChange(null);
             onChange(key as ScoreMetricKey);
           }
-        }}
-        style={{
-          width: '100%',
-          boxSizing: 'border-box',
-          textOverflow: 'ellipsis',
-          fontSize: '13px',
-          padding: '6px 8px',
-          borderRadius: '6px',
-          border: '1px solid #ccc',
-          background: 'white',
-          cursor: 'pointer',
         }}
       >
         <optgroup label="Scores">
