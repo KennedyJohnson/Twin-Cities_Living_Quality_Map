@@ -28,7 +28,16 @@ cd pipeline && .venv/bin/python build.py && .venv/bin/python exports/export_all.
 ```
 
 ## Data sources
-City of St. Paul and City of Minneapolis open data (crime, permits), [OpenStreetMap](https://www.openstreetmap.org/) (amenities, transit, trails, streets), U.S. Census ACS, Zillow Research (for-sale inventory), FEMA National Risk Index, MnDOT (traffic, crashes), and CDC PLACES (chronic disease).
+
+- [City of St. Paul Open Data](https://information.stpaul.gov/) and [City of Minneapolis Open Data](https://opendata.minneapolismn.gov/) — crime, permits.
+- [OpenStreetMap](https://www.openstreetmap.org/) via a monthly [Geofabrik](https://download.geofabrik.de/) Minnesota extract — amenities, transit, trails, the street network, and the named-place search index.
+- [U.S. Census ACS 5-year estimates](https://www.census.gov/programs-surveys/acs) — income, rent, home value, poverty, homeownership, broadband.
+- [MnDOT traffic data](https://www.dot.state.mn.us/traffic/data/) — traffic volumes and crashes.
+- [CDC PLACES](https://www.cdc.gov/places/) — chronic disease prevalence.
+- [FEMA National Risk Index](https://hazards.fema.gov/nri/) — natural hazard risk by tract.
+- [Zillow Research](https://www.zillow.com/research/data/) — for-sale inventory.
+- [Nominatim](https://nominatim.org/) — address search and reverse geocoding.
+- Basemap tiles: [Esri World Light Gray Base](https://www.esri.com/) (© Esri, HERE, Garmin).
 
 ## License and attribution
 Code is [MIT](LICENSE). Data is not covered by that license; each source keeps its own terms:
@@ -36,5 +45,8 @@ Code is [MIT](LICENSE). Data is not covered by that license; each source keeps i
 - **City of St. Paul / Minneapolis**: used under each city's open data terms.
 - **Census ACS, CDC PLACES, MnDOT, FEMA**: public government data. This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.
 - **Zillow Research**: [public research data](https://www.zillow.com/research/data/), subject to Zillow's terms of use.
+- **Esri basemap**: under [Esri's terms of use](https://www.esri.com/en-us/legal/terms/full-master-agreement), credited in the map corner.
 
 Scores are analytical estimates for exploration only, not official ratings.
+
+Similar tools: [Minnesota Compass](https://www.mncompass.org/) (regional indicators by neighborhood) and the [National Equity Atlas](https://nationalequityatlas.org/) (equity indicators by place).
