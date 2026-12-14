@@ -35,17 +35,19 @@ cd pipeline && .venv/bin/python build.py && .venv/bin/python exports/export_all.
 - [MnDOT traffic data](https://www.dot.state.mn.us/traffic/data/) — traffic volumes and crashes.
 - [CDC PLACES](https://www.cdc.gov/places/) — chronic disease prevalence.
 - [FEMA National Risk Index](https://hazards.fema.gov/nri/) — natural hazard risk by tract.
-- [Zillow Research](https://www.zillow.com/research/data/) — for-sale inventory.
-- [Nominatim](https://nominatim.org/) — address search and reverse geocoding.
-- Basemap tiles: [Esri World Light Gray Base](https://www.esri.com/) (© Esri, HERE, Garmin).
+- [Zillow Research](https://www.zillow.com/research/data/) — for-sale inventory. (Data provided by Zillow Group.)
+- [Nominatim](https://nominatim.org/) — address search and reverse geocoding. Address searches are sent to Nominatim.
+- Basemap tiles: [OpenFreeMap](https://openfreemap.org/) (© OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors), vector tiles drawn by [MapLibre GL](https://maplibre.org/) with [leaflet-maplibre-gl](https://github.com/maplibre/maplibre-gl-leaflet).
 
 ## License and attribution
 Code is [MIT](LICENSE). Data is not covered by that license; each source keeps its own terms:
-- **OpenStreetMap**: © OpenStreetMap contributors, under the [ODbL](https://www.openstreetmap.org/copyright). Derived layers must keep this attribution, which the map shows.
+- **OpenStreetMap**: © OpenStreetMap contributors, under the [ODbL](https://www.openstreetmap.org/copyright). Files under `web/public/data/` and the houses table are derived from OpenStreetMap, © OpenStreetMap contributors, licensed ODbL 1.0. Derived layers must keep this attribution, which the map shows.
 - **City of St. Paul / Minneapolis**: used under each city's open data terms.
 - **Census ACS, CDC PLACES, MnDOT, FEMA**: public government data. This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.
-- **Zillow Research**: [public research data](https://www.zillow.com/research/data/), subject to Zillow's terms of use.
-- **Esri basemap**: under [Esri's terms of use](https://www.esri.com/en-us/legal/terms/full-master-agreement), credited in the map corner.
+- **Zillow Research**: [public research data](https://www.zillow.com/research/data/), subject to Zillow's terms of use. (Data provided by Zillow Group.)
+- **OpenFreeMap basemap**: free and keyless, from [OpenFreeMap](https://openfreemap.org/) ([terms](https://openfreemap.org/)), credited in the map corner.
+
+Not affiliated with or endorsed by the City of Minneapolis, City of St. Paul, the Metropolitan Council or Hennepin County.
 
 Scores are analytical estimates for exploration only, not official ratings.
 
