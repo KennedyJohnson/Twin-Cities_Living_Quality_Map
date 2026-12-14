@@ -114,6 +114,9 @@ export default function Home() {
   const [activeRegionId, setActiveRegionId] = useState<string | null>(null);
   const [apartmentBuildingsVisible, setApartmentBuildingsVisible] = useState(false);
   const [housesVisible, setHousesVisible] = useState(false);
+  // True while the map's Data Points overlay files load (~8MB, fetched the
+  // first time a layer is switched on), so the legend can say so.
+  const [overlaysLoading, setOverlaysLoading] = useState(false);
 
   // Compare mode: once selectedDistrict is set, "Compare" arms picking a
   // second district (via map click or search). Radius/place selections can't be compared since they have no stable
@@ -517,6 +520,7 @@ export default function Home() {
           colorMetric={colorMetric}
           onPlaceScoreComputed={setSelectedDistrict}
           hiddenSources={hiddenSources}
+          onOverlaysLoadingChange={setOverlaysLoading}
           matchWeights={mapWeights}
           excludedDistrictIds={excludedDistrictIds}
           matchRegions={matchRegions}
@@ -531,6 +535,7 @@ export default function Home() {
           scoreMetric={scoreMetric}
           colorMetric={colorMetric}
           hiddenSources={hiddenSources}
+          layersLoading={overlaysLoading}
           onHoverGrade={setHoveredGrade}
           pinnedGrade={pinnedGrade}
           onClickGrade={(grade) => setPinnedGrade((prev) => (prev === grade ? null : grade))}
