@@ -17,7 +17,7 @@ from shapely.geometry import Point, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 
-def clean_requests():
+def clean_requests(apply_window=True):
     """
     Clean requests data. Map to districts via spatial join of
     Latitude/Longtitude against boundary polygons.
@@ -29,7 +29,8 @@ def clean_requests():
     # Restricted to a shared recent-years window (filtered before the
     # spatial join, so there's less to join) so this compares fairly
     # against Minneapolis's shorter 311 history - see core/date_window.py.
-    requests = filter_recent_years(requests, "REQUEST_DATE", epoch_ms=True)
+    if apply_window:
+        requests = filter_recent_years(requests, "REQUEST_DATE", epoch_ms=True)
     boundaries = resolve_boundaries(city="stpaul")
 
     # Ensure required columns exist

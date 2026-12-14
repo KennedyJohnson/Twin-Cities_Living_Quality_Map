@@ -39,7 +39,7 @@ export const MOVER_METRICS: MoverMetricConfig[] = [
 ];
 
 interface TimeseriesFile {
-  districts: Record<string, { years: number[]; crime?: number[]; permits?: number[] }>;
+  districts: Record<string, { years: number[]; crime?: (number | null)[]; permits?: (number | null)[] }>;
 }
 
 interface AffordabilityTimeseriesFile {
@@ -57,6 +57,8 @@ interface NeighborhoodLite {
 // collection is ongoing), not a real annual figure - including it as the
 // "latest" value would show every district as a ~100% drop the moment the
 // calendar rolls over, same reason TimeSeriesComparisonChart excludes it.
+// export_timeseries also nulls incomplete years and years not covered by both
+// cities, so first/last non-null values are complete, comparable years.
 const CURRENT_YEAR = new Date().getFullYear();
 
 async function fetchJson<T>(url: string): Promise<T | null> {

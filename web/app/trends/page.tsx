@@ -29,8 +29,10 @@ export default function TrendsPage() {
         Citywide totals per year, scaled per 1,000 residents (using each city&apos;s current Census
         population) so St. Paul and Minneapolis are comparable despite their different population
         sizes, grouped by the same component score categories used for the Living Quality Score on
-        the map. Crime and permit data starts at 2015. Affordability figures (Census ACS) are only
-        available for 2018–2022, averaged across districts.
+        the map. Crime and permit data show every complete year available in both cities&apos; open
+        data (from 2015 onward); partial years, including the current year and any feed that stops
+        mid-year, are excluded. Affordability figures (Census ACS 5-year estimates) cover 2017–2024,
+        averaged across districts.
       </p>
 
       <section style={{ marginBottom: '24px' }}>
@@ -79,7 +81,7 @@ export default function TrendsPage() {
       </section>
 
       <section style={{ marginBottom: '24px' }}>
-        <SectionTitle subtitle="Census ACS Gini index (0 = perfect equality, 1 = maximum inequality), most unequal district first - not part of the Living Quality Score">
+        <SectionTitle subtitle="Census ACS Gini index (0 = perfect equality, 1 = maximum inequality), most unequal district first - used inverted in the Economic Profile component">
           Income Inequality by District
         </SectionTitle>
         <PanelBoundary title="This chart">

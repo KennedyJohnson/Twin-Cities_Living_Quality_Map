@@ -28,10 +28,13 @@ const FIELD_LABELS: Record<keyof DistrictSeries, string> = {
 
 const PERCENT_FIELDS = new Set<keyof DistrictSeries>(['poverty_rate', 'homeownership_rate']);
 
-// A rising value is bad for these (poverty, unemployment); for everything
-// else in this chart (income, homeownership, home value, rent) rising is
-// good. Matches the good/bad convention in metricLabels.ts's `inverted` flag.
-const INVERTED_FIELDS = new Set<keyof DistrictSeries>(['poverty_rate', 'unemployment_rate_pc']);
+// A rising value is marked bad for the fields the Economic Profile score
+// treats as inverted: higher poverty, unemployment, home values, and rent
+// all lower the score. Rising income and homeownership are good. Matches
+// pipeline/core/health_score.py's _affordability_index_from_df.
+const INVERTED_FIELDS = new Set<keyof DistrictSeries>([
+  'poverty_rate', 'unemployment_rate_pc', 'median_home_value', 'median_gross_rent',
+]);
 const GOOD_COLOR = '#2a9d5c';
 const BAD_COLOR = '#c0392b';
 

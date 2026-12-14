@@ -20,7 +20,7 @@ COMPARABLE_FOLDER_TYPES = {
 }
 
 
-def clean_permits():
+def clean_permits(apply_window=True):
     """
     Clean permits data, using the existing 'District Council' column
     (already 1-17) as district_id.
@@ -30,8 +30,10 @@ def clean_permits():
     """
     permits = load_permits()
     # Restricted to a shared recent-years window so this compares fairly
-    # against Minneapolis's shorter permit history - see core/date_window.py.
-    permits = filter_recent_years(permits, "ISSUEDATE", epoch_ms=True)
+    # against Minneapolis's permit history - see core/date_window.py.
+    # aggregate.py's combined build applies the shared-window bounds itself.
+    if apply_window:
+        permits = filter_recent_years(permits, "ISSUEDATE", epoch_ms=True)
     # Keep only permit categories Minneapolis's CCS_Permits feed also
     # contains (building/residential/commercial, plumbing, mechanical,
     # demolition). St. Paul's feed additionally includes electrical (~24% of

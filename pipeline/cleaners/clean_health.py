@@ -1,8 +1,8 @@
 """
-Fetch tract-level chronic disease prevalence (obesity, diabetes) from the
-CDC PLACES dataset (free, no API key required) and convert to an estimated
-affected-resident count per district, as a Quality of Life health-outcomes
-signal - more residents affected lowers Quality of Life.
+Fetch tract-level chronic disease prevalence (obesity, diabetes, asthma,
+smoking) from the CDC PLACES dataset (free, no API key required) and convert
+to an estimated affected-resident count per district, as a Quality of Life
+health-outcomes signal - more residents affected lowers Quality of Life.
 
 Converting prevalence% to an estimated count (prevalence x tract
 population) lets this plug into the same count-based aggregate_by_source()
@@ -70,9 +70,9 @@ def _fetch_places_tracts(county_name, measure_id):
 
 def clean_health(fallback_behavior="exclude_from_scoring_if_geography_fails", city="stpaul"):
     """
-    Fetch CDC PLACES obesity + diabetes prevalence per tract, convert each
-    to an estimated affected-resident count, and join to districts
-    via tract centroid point-in-polygon. city: 'stpaul' or 'mpls'.
+    Fetch CDC PLACES obesity, diabetes, asthma, and smoking prevalence per
+    tract, convert each to an estimated affected-resident count, and join to
+    districts via tract centroid point-in-polygon. city: 'stpaul' or 'mpls'.
    
 
     Returns:

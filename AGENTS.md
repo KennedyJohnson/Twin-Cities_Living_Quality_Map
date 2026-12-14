@@ -4,6 +4,7 @@ Scores St. Paul's 17 districts + Minneapolis's 11 communities (and any 1-mile ra
 
 ## Commands
 - Pipeline tests (no network/key): `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/pipeline && .venv/bin/python -m pytest tests/ -q` (venv missing? `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`)
+- Post-build data gate: `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/pipeline && python validate_outputs.py` (runs in `refresh-data.yml` before commit)
 - Web checks: `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/web && npm ci && npm run lint && npm run build && npx playwright test` (`npx playwright install chromium` if missing). Lint baseline: 0 errors, 36 warnings.
 - Dev server: `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/web && npm run dev` → http://localhost:3000
 - Visual check: `mobile-check http://localhost:3000`
@@ -21,7 +22,8 @@ Scores St. Paul's 17 districts + Minneapolis's 11 communities (and any 1-mile ra
 
 ## Scoring rules (easy to break)
 - Normalization is pooled across all 28 areas of both cities (`core/health_score.py` `compute_health_scores_combined`). Never add a metric only one city has: zero-filling or per-city normalization breaks comparability.
-- Crime/permits use the shared trailing window in `core/date_window.py`. Crash data is a frozen 2016-2021 MnDOT snapshot and is deliberately not windowed.
+- Crime/permits use the shared trailing window in `core/date_window.py`; `aggregate_all_combined` filters both cities to the same start/end dates, ending at the earlier city's latest available record (St. Paul permits lag Minneapolis). Crash data is a frozen 2016-2021 MnDOT snapshot and is deliberately not windowed.
+- Source load failures or missing/zero city metrics fail the build loudly; never zero-fill or silently exclude one city's source. `validate_outputs.py` checks completeness, index keys, radius baselines, trends, and analysis outputs before CI commits.
 - Weights key `affordability` = the "Economic Profile" component (label renamed, key kept).
 - `district_id` 1-17 = St. Paul, 101-111 = Minneapolis.
 - Housing Production and Service Requests cleaners/exports are intentionally unused (not comparable across cities). Don't wire them back into the score.

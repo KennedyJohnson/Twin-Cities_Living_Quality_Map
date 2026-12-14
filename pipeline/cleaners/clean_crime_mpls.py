@@ -28,7 +28,7 @@ EXCLUDED_OFFENSE_CATEGORIES = {
 }
 
 
-def clean_crime_mpls(crosswalk_file=CROSSWALK_FILE):
+def clean_crime_mpls(crosswalk_file=CROSSWALK_FILE, apply_window=True):
     """
     Fetch Minneapolis crime data and assign district_id via the
     neighborhood->community crosswalk.
@@ -65,7 +65,9 @@ def clean_crime_mpls(crosswalk_file=CROSSWALK_FILE):
 
     # Restricted to a shared recent-years window so this compares fairly
     # against St. Paul's longer crime history - see core/date_window.py.
-    crime = filter_recent_years(crime, "occurred_date", epoch_ms=True)
+    # aggregate.py's combined build applies the shared window itself.
+    if apply_window:
+        crime = filter_recent_years(crime, "occurred_date", epoch_ms=True)
 
     cols = ["district_id", "offense_category", "occurred_date"]
     for extra in ["offense", "address", "precinct"]:

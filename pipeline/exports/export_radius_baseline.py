@@ -75,6 +75,7 @@ import math
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 from scipy.spatial import cKDTree
 from shapely.geometry import shape, Point
 from shapely.ops import unary_union
@@ -83,9 +84,8 @@ from shapely.prepared import prep
 from core.aggregate import load_config
 from core.load import load_boundaries
 from core.health_score import load_weights
-from cleaners.clean_housing_price import clean_housing_price
-from cleaners.clean_health import _fetch_places_tracts, CITY_COUNTY_NAME as HEALTH_COUNTY_NAME, MEASURES as HEALTH_MEASURES
-from cleaners.clean_disaster_risk import _fetch_nri_tracts, CITY_COUNTY_NAME as RISK_COUNTY_NAME
+from cleaners.clean_housing_price import clean_housing_price_tracts
+from exports.export_tracts_affordability import _chronic_disease_by_geoid, _disaster_risk_by_geoid
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 OUT_DIR = PIPELINE_DIR.parent / "web" / "public" / "data"
@@ -120,9 +120,11 @@ GRID_SPACING_MILES = 0.25
 AFFORDABILITY_FIELDS = [
     "median_home_value", "median_gross_rent", "median_household_income",
     "poverty_rate", "housing_cost_burden_rate", "homeownership_rate",
+    "gini_index", "vacancy_rate",
 ]
 # "invert" fields count DOWN toward the index (100 - normalized value);
-# "direct" fields count straight up. Mirrors health_score.py:161-172.
+# "direct" fields count straight up. Mirrors health_score.py's
+# _affordability_index_from_df (all 8 fields, including Gini and vacancy).
 AFFORDABILITY_DIRECTIONS = {
     "median_home_value": "invert",
     "median_gross_rent": "invert",
@@ -130,7 +132,10 @@ AFFORDABILITY_DIRECTIONS = {
     "poverty_rate": "invert",
     "housing_cost_burden_rate": "invert",
     "homeownership_rate": "direct",
+    "gini_index": "invert",
+    "vacancy_rate": "invert",
 }
+RADIUS_KM = RADIUS_MILES * 1.609344
 
 
 def _haversine_km(lat1, lon1, lat2, lon2):
@@ -228,14 +233,70 @@ def _project(lat, lon, lat0, lon_scale):
     return (lon * lon_scale, lat * MILES_PER_DEGREE_LAT)
 
 
-def _build_point_line_sources(city, sources_config):
+def _grid_projection(city):
+    _, lat0, lon_scale = _sample_grid_points(load_boundaries(city=city))
+    return lat0, lon_scale
+
+
+def _tract_table(city):
+    """Tract-level fields needed by radius scoring, with chronic-disease and
+    hazard-risk fields scaled to the same per-1,000 units as district metrics
+    (see export_tracts_affordability.py)."""
+    df = clean_housing_price_tracts(city=city).copy()
+    df["chronic_disease_prevalence"] = df["geoid"].map(_chronic_disease_by_geoid(city))
+    df["disaster_risk_score"] = df["geoid"].map(_disaster_risk_by_geoid(city))
+    return df
+
+
+def _tract_circle_means(tract_df, field, grid_points):
+    """Population-weighted mean of a tract field within a 1-mile circle for
+    each grid sample center (same rule the browser uses). Returns the list
+    of circle values; a circle with no valid tract is skipped."""
+    lat = pd.to_numeric(tract_df["lat"], errors="coerce").to_numpy(dtype=float)
+    lon = pd.to_numeric(tract_df["lon"], errors="coerce").to_numpy(dtype=float)
+    pop = pd.to_numeric(tract_df["population"], errors="coerce").to_numpy(dtype=float)
+    vals = pd.to_numeric(tract_df[field], errors="coerce").to_numpy(dtype=float)
+    valid = ~np.isnan(lat) & ~np.isnan(lon) & ~np.isnan(vals) & ~np.isnan(pop) & (pop > 0)
+    if not valid.any():
+        return []
+    lat, lon, pop, vals = lat[valid], lon[valid], pop[valid], vals[valid]
+    grid_lat = np.radians(np.array([p[0] for p in grid_points], dtype=float))[:, None]
+    grid_lon = np.radians(np.array([p[1] for p in grid_points], dtype=float))[:, None]
+    phi = np.radians(lat)[None, :]
+    dphi = phi - grid_lat
+    dlambda = np.radians(lon)[None, :] - grid_lon
+    a = np.sin(dphi / 2) ** 2 + np.cos(grid_lat) * np.cos(phi) * np.sin(dlambda / 2) ** 2
+    dist_km = 2 * 6371.0 * np.arcsin(np.minimum(1.0, np.sqrt(a)))
+    weights = np.where(dist_km <= RADIUS_KM, pop[None, :], 0.0)
+    totals = weights.sum(axis=1)
+    has = totals > 0
+    if not has.any():
+        return []
+    means = (weights[has] @ vals) / totals[has]
+    return [float(v) for v in means]
+
+
+def _signed_baseline(values, rate_direction):
+    """Baseline mean/std on the signed value the client feeds to the logistic
+    curve (inverted sources are negated before normalizing). Returning raw
+    positive mean/std for an inverted source makes every radius normalize to
+    near zero."""
+    arr = np.array(values, dtype=float)
+    if rate_direction == "invert":
+        arr = -arr
+    return float(np.mean(arr)), float(np.std(arr))
+
+
+def _build_point_line_sources(city, sources_config, grid_points=None):
     """Per-source (mean, std) built from a grid of sampled 1-mile circles,
     for every source backed by point/line geometry actually shipped to the
     client. Returns {component: [source_dict, ...]}."""
-    boundaries = load_boundaries(city=city)
     result = {}
 
-    grid_points, lat0, lon_scale = _sample_grid_points(boundaries)
+    if grid_points is None:
+        grid_points, lat0, lon_scale = _sample_grid_points(load_boundaries(city=city))
+    else:
+        lat0, lon_scale = _grid_projection(city)
     if not grid_points:
         return result
     grid_coords = np.array([_project(lat, lon, lat0, lon_scale) for lat, lon in grid_points])
@@ -305,65 +366,41 @@ def _build_point_line_sources(city, sources_config):
     return result
 
 
-def _chronic_disease_tract_values(city):
-    county_name = HEALTH_COUNTY_NAME[city]
-    totals = {}
-    for measure in HEALTH_MEASURES:
-        df = _fetch_places_tracts(county_name, measure)
-        for _, row in df.iterrows():
-            totals[row["geoid"]] = totals.get(row["geoid"], 0.0) + row["prevalence_pct"]
-    return list(totals.values())
-
-
-def _disaster_risk_tract_values(city):
-    county_name = RISK_COUNTY_NAME[city]
-    df = _fetch_nri_tracts(county_name)
-    return df["risk_score"].dropna().tolist() if not df.empty else []
-
-
-_SAFETY_TRACT_VALUE_FETCHERS = {
-    "health": _chronic_disease_tract_values,
-    "disaster_risk": _disaster_risk_tract_values,
-}
-
-
-def _build_safety_tract_sources(city, sources_config):
+def _build_safety_tract_sources(city, sources_config, grid_points):
     """Chronic disease / hazard risk are Census-tract-level, not point/line
-    geometry - normalized the same way Affordability's fields already are
-    (raw per-tract value, mean/std pooled across this city's own tracts),
-    tract-vs-tract within the same city rather than vs. any district."""
+    geometry. Sample the same 1-mile circles as the point/line sources so a
+    clicked circle is compared to other 1-mile circles (not to individual
+    tracts or district averages), and store mean/std on the signed value the
+    client normalizes (see _signed_baseline)."""
     sources = []
+    tract_df = _tract_table(city)
     for source in sources_config:
         source_id = source["id"]
         if source_id not in SAFETY_TRACT_FIELDS:
             continue
-        fetch_values = _SAFETY_TRACT_VALUE_FETCHERS[source_id]
-        try:
-            values = fetch_values(city)
-        except Exception as e:
-            print(f"[WARNING] {source_id} tract baseline failed for {city}: {e}")
-            continue
+        field = SAFETY_TRACT_FIELDS[source_id]
+        values = _tract_circle_means(tract_df, field, grid_points)
         if not values:
-            continue
-        arr = np.array(values, dtype=float)
+            raise ValueError(f"{source_id} tract baseline failed for {city}: no tract values within sample circles")
+        mean, std = _signed_baseline(values, source["rate_direction"])
         sources.append({
             "id": source_id,
             "metric_name": source["metric_name"],
             "weight_in_component": source["weight_in_component"],
             "rate_direction": source["rate_direction"],
             "geometry_type": "tract",
-            "tract_field": SAFETY_TRACT_FIELDS[source_id],
-            "mean": float(np.mean(arr)),
-            "std": float(np.std(arr)),
+            "tract_field": field,
+            "mean": mean,
+            "std": std,
         })
     return sources
 
 
-def _build_component_baselines(city, sources_config):
+def _build_component_baselines(city, sources_config, grid_points):
     all_components = sorted({s["health_component"] for s in sources_config})
-    by_component = _build_point_line_sources(city, sources_config)
+    by_component = _build_point_line_sources(city, sources_config, grid_points)
 
-    safety_tract_sources = _build_safety_tract_sources(city, sources_config)
+    safety_tract_sources = _build_safety_tract_sources(city, sources_config, grid_points)
     if safety_tract_sources:
         by_component.setdefault("safety", []).extend(safety_tract_sources)
 
@@ -373,14 +410,17 @@ def _build_component_baselines(city, sources_config):
     return components
 
 
-def _build_affordability_baseline(city):
-    df = clean_housing_price(city=city)
+def _build_affordability_baseline(city, grid_points):
+    """Mean/std per field over sampled 1-mile circles (population-weighted
+    tract averages), matching what the browser computes for a clicked circle.
+    Previously this used district-level aggregates, comparing a tract circle
+    against the wrong distribution."""
+    tract_df = _tract_table(city)
     fields = {}
     for field in AFFORDABILITY_FIELDS:
-        values = df[field].dropna().tolist()
+        values = _tract_circle_means(tract_df, field, grid_points)
         if not values:
-            fields[field] = {"mean": 0.0, "std": 0.0, "direction": AFFORDABILITY_DIRECTIONS[field]}
-            continue
+            raise ValueError(f"{field} affordability baseline failed for {city}: no tract values in sample circles")
         arr = np.array(values, dtype=float)
         fields[field] = {
             "mean": float(np.mean(arr)),
@@ -393,25 +433,32 @@ def _build_affordability_baseline(city):
 def _export_city(city):
     sources_config = load_config(city=city)["sources"]
     weights = load_weights()
+    grid_points, _, _ = _sample_grid_points(load_boundaries(city=city))
+    if not grid_points:
+        raise ValueError(f"No radius sample grid points for {city}")
 
     return {
-        "components": _build_component_baselines(city, sources_config),
-        "affordability_fields": _build_affordability_baseline(city),
+        "components": _build_component_baselines(city, sources_config, grid_points),
+        "affordability_fields": _build_affordability_baseline(city, grid_points),
         "health_score_weights": weights["health_score"]["components"],
     }
 
 
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    errors = []
     for city in ["stpaul", "mpls"]:
         print(f"Exporting {city} radius baseline...")
         try:
             data = _export_city(city)
         except Exception as e:
-            print(f"[WARNING] Radius baseline export failed for {city}: {e}")
+            print(f"[ERROR] Radius baseline export failed for {city}: {e}")
+            errors.append((city, str(e)))
             continue
         (OUT_DIR / f"radius_baseline_{city}.json").write_text(json.dumps(data, separators=(",", ":")))
         print(f"[OK] wrote radius_baseline_{city}.json")
+    if errors:
+        raise RuntimeError(f"Radius baseline export failures: {errors}")
 
 
 if __name__ == "__main__":

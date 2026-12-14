@@ -26,7 +26,7 @@ def _web_mercator_to_lonlat(x, y):
     lat = 180.0 / math.pi * (2 * math.atan(math.exp(lat * math.pi / 180.0)) - math.pi / 2.0)
     return lon, lat
 
-def clean_housing(fallback_behavior="exclude_from_scoring_if_geography_fails"):
+def clean_housing(fallback_behavior="exclude_from_scoring_if_geography_fails", apply_window=True):
     """
     Clean housing data. Map to districts via spatial join of
     coordinates.
@@ -40,7 +40,8 @@ def clean_housing(fallback_behavior="exclude_from_scoring_if_geography_fails"):
     """
     housing = load_housing()
     # Restricted to a shared recent-years window - see core/date_window.py.
-    housing = filter_recent_years(housing, "ProjectPermitIssueDate", epoch_ms=True)
+    if apply_window:
+        housing = filter_recent_years(housing, "ProjectPermitIssueDate", epoch_ms=True)
     boundaries = resolve_boundaries(city="stpaul")
 
     # Look for coordinate columns (latitude/longitude or x/y)

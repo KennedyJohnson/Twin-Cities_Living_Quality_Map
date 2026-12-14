@@ -37,27 +37,33 @@ OUT_DIR = PIPELINE_DIR.parent / "web" / "public" / "data"
 FIELDS = [
     "median_home_value", "median_gross_rent", "median_household_income",
     "poverty_rate", "housing_cost_burden_rate", "homeownership_rate",
+    "gini_index", "vacancy_rate",
 ] + INFO_FIELDS
 
 
 def _chronic_disease_by_geoid(city):
-    """{geoid: combined obesity+diabetes prevalence %}, matching how
-    clean_health.py sums both measures' affected-count before dividing by
-    population for the district-level metric."""
+    """{geoid: combined chronic-disease burden per 1,000 residents}, matching
+    clean_health.py's affected-resident-count aggregation: sum the CDC PLACES
+    measures' prevalence percentages and x10 to convert % to per-1,000 (same
+    units as the district chronic_disease_pc metric)."""
     county_name = HEALTH_COUNTY_NAME[city]
     totals = {}
     for measure in MEASURES:
         df = _fetch_places_tracts(county_name, measure)
         for _, row in df.iterrows():
             totals[row["geoid"]] = totals.get(row["geoid"], 0.0) + row["prevalence_pct"]
-    return totals
+    return {geoid: value * 10 for geoid, value in totals.items()}
 
 
 def _disaster_risk_by_geoid(city):
-    """{geoid: FEMA NRI composite RISK_SCORE (0-100)}."""
+    """{geoid: FEMA NRI composite RISK_SCORE x10}, matching the district
+    risk-weighted-residents-per-1,000 units (clean_disaster_risk.py multiplies
+    population x score/100; rate per 1,000 ends up score x10)."""
     county_name = RISK_COUNTY_NAME[city]
     df = _fetch_nri_tracts(county_name)
-    return dict(zip(df["geoid"], df["risk_score"])) if not df.empty else {}
+    if df.empty:
+        return {}
+    return {geoid: score * 10 for geoid, score in zip(df["geoid"], df["risk_score"]) if score is not None}
 
 
 def _clean(value):
@@ -107,15 +113,19 @@ def _export_city(city):
 
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
+    errors = []
     for city in ["stpaul", "mpls"]:
         print(f"Exporting {city} tract affordability...")
         try:
             data = _export_city(city)
         except Exception as e:
-            print(f"[WARNING] Tract affordability export failed for {city}: {e}")
+            print(f"[ERROR] Tract affordability export failed for {city}: {e}")
+            errors.append((city, str(e)))
             continue
         (OUT_DIR / f"tracts_affordability_{city}.json").write_text(json.dumps(data, separators=(",", ":")))
         print(f"[OK] {len(data['tracts'])} {city} tracts")
+    if errors:
+        raise RuntimeError(f"Tract affordability export failures: {errors}")
 
 
 if __name__ == "__main__":

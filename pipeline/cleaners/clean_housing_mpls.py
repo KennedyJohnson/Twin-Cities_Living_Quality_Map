@@ -22,7 +22,7 @@ CROSSWALK_FILE = PIPELINE_DIR / "config" / "mpls_neighborhood_to_community.json"
 
 FEATURE_SERVER = MPLS_SOURCES["permits"]["featureServer"]
 
-def clean_housing_mpls(crosswalk_file=CROSSWALK_FILE):
+def clean_housing_mpls(crosswalk_file=CROSSWALK_FILE, apply_window=True):
     """
     Fetch Minneapolis residential permits (proxy for housing production) and
     assign district_id via the neighborhood->community crosswalk.
@@ -62,7 +62,8 @@ def clean_housing_mpls(crosswalk_file=CROSSWALK_FILE):
         housing["value"] = pd.to_numeric(housing["new_dwelling_units"], errors="coerce").fillna(0)
 
     # Restricted to a shared recent-years window - see core/date_window.py.
-    housing = filter_recent_years(housing, "issue_date", epoch_ms=True)
+    if apply_window:
+        housing = filter_recent_years(housing, "issue_date", epoch_ms=True)
 
     cols = ["district_id", "permit_number", "issue_date", "permit_type"]
     for extra in ["address", "new_dwelling_units", "occupancy_type", "value"]:

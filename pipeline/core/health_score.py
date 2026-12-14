@@ -2,10 +2,10 @@
 Compute health scores based on aggregated metrics and config/weights.json.
 Canonical formula (mirrors config/weights.json, the source of truth):
   normalize(x) = zscore_logistic_normalize: z-score, then a logistic squash to (0, 100)
-  Safety_Index = average(100 - normalize(crime_rate_pc), 100 - normalize(crash_rate_pc), 100 - normalize(disaster_risk_pc), 100 - normalize(chronic_disease_pc))
-  Opportunity_Index = 0.85 * average(normalize(permit_rate_pc), 100 - normalize(unemployment_rate_pc), 100 - normalize(housing_inventory_pc)) + 0.15 * normalize(bachelors_rate)
-  Amenities_Index = 0.85 * normalize(schools_pc + grocery_pc + restaurants_pc + healthcare_pc + entertainment_pc) + 0.15 * normalize(broadband_rate)
-  Transportation_Index = 0.6 * [normalize(trail_km_pc + transit_stops_pc) - normalize(traffic_vkm_pc)] + 0.25 * walk_score + 0.15 * commute_score
+  Safety_Index = (1.0 * (100 - normalize(crime_rate_pc)) + 0.5 * (100 - normalize(crash_rate_pc)) + 0.5 * (100 - normalize(disaster_risk_pc)) + 0.5 * (100 - normalize(chronic_disease_pc))) / 2.5
+  Opportunity_Index = 0.85 * ((1.0 * normalize(permit_rate_pc) + 0.5 * (100 - normalize(unemployment_rate_pc)) + 0.5 * (100 - normalize(housing_inventory_pc))) / 2.0) + 0.15 * normalize(bachelors_rate)
+  Amenities_Index = 0.85 * average(normalize(schools_pc), normalize(grocery_pc), normalize(restaurants_pc), normalize(healthcare_pc), normalize(entertainment_pc)) + 0.15 * normalize(broadband_rate)
+  Transportation_Index = 0.60 * average(normalize(trail_km_pc), normalize(transit_stops_pc), 100 - normalize(traffic_vkm_pc)) + 0.25 * walk_score + 0.15 * commute_score
   Affordability_Index = average(100 - normalize(median_home_value), 100 - normalize(median_gross_rent), normalize(median_household_income), 100 - normalize(poverty_rate), 100 - normalize(housing_cost_burden_rate), normalize(homeownership_rate), 100 - normalize(gini_index), 100 - normalize(vacancy_rate))
   Health_Score = 0.20*Safety + 0.20*Opportunity + 0.20*Amenities + 0.20*Transportation + 0.20*Affordability
 """

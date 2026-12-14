@@ -20,7 +20,7 @@ CROSSWALK_FILE = PIPELINE_DIR / "config" / "mpls_neighborhood_to_community.json"
 
 FEATURE_SERVER = MPLS_SOURCES["permits"]["featureServer"]
 
-def clean_permits_mpls(crosswalk_file=CROSSWALK_FILE):
+def clean_permits_mpls(crosswalk_file=CROSSWALK_FILE, apply_window=True):
     """
     Fetch Minneapolis permits data and assign district_id via the
     neighborhood->community crosswalk.
@@ -29,7 +29,7 @@ def clean_permits_mpls(crosswalk_file=CROSSWALK_FILE):
         DataFrame with columns: district_id, permit_number, issue_date, permit_type
     """
     features = fetch_arcgis_points(
-        FEATURE_SERVER, out_fields="Neighborhoods_Desc,permitNumber,issueDate,permitType,Display,workType,status,value"
+        FEATURE_SERVER, out_fields="Neighborhoods_Desc,permitNumber,issueDate,permitType,Display,workType,status,permit_Value"
     )
     permits = pd.DataFrame(features)
     # The CCS_Permits feed repeats a permit once per parcel it covers (e.g.
@@ -50,13 +50,15 @@ def clean_permits_mpls(crosswalk_file=CROSSWALK_FILE):
         "Display": "address",
         "workType": "work_type",
         "status": "permit_status",
-        "value": "permit_value",
+        "permit_Value": "permit_value",
     })
 
     permits = assign_mpls_districts(permits, "Neighborhoods_Desc", crosswalk_file, "permit")
 
     # Restricted to a shared recent-years window - see core/date_window.py.
-    permits = filter_recent_years(permits, "issue_date", epoch_ms=True)
+    # aggregate.py's combined build applies the shared-window bounds itself.
+    if apply_window:
+        permits = filter_recent_years(permits, "issue_date", epoch_ms=True)
 
     cols = ["district_id", "permit_number", "issue_date", "permit_type"]
     for extra in ["address", "work_type", "permit_status", "permit_value"]:

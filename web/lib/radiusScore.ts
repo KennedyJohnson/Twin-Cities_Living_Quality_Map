@@ -49,6 +49,10 @@ export interface TractAffordabilityRow {
   poverty_rate: number | null;
   housing_cost_burden_rate: number | null;
   homeownership_rate: number | null;
+  gini_index?: number | null;
+  vacancy_rate?: number | null;
+  chronic_disease_prevalence?: number | null;
+  disaster_risk_score?: number | null;
 }
 
 export interface PointEntry {

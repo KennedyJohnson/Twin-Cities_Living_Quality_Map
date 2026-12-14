@@ -31,9 +31,9 @@ cd pipeline && .venv/bin/python build.py && .venv/bin/python exports/export_all.
 
 - [City of St. Paul Open Data](https://information.stpaul.gov/) and [City of Minneapolis Open Data](https://opendata.minneapolismn.gov/) — crime, permits.
 - [OpenStreetMap](https://www.openstreetmap.org/) via a monthly [Geofabrik](https://download.geofabrik.de/) Minnesota extract — amenities, transit, trails, the street network, and the named-place search index.
-- [U.S. Census ACS 5-year estimates](https://www.census.gov/programs-surveys/acs) — income, rent, home value, poverty, homeownership, broadband.
+- [U.S. Census ACS 5-year estimates](https://www.census.gov/programs-surveys/acs) — income, rent, home value, poverty, homeownership, broadband, education, Gini inequality, vacancy, and commute fields.
 - [MnDOT traffic data](https://www.dot.state.mn.us/traffic/data/) — traffic volumes and crashes.
-- [CDC PLACES](https://www.cdc.gov/places/) — chronic disease prevalence.
+- [CDC PLACES](https://www.cdc.gov/places/) — obesity, diabetes, asthma, and smoking prevalence.
 - [FEMA National Risk Index](https://hazards.fema.gov/nri/) — natural hazard risk by tract.
 - [Zillow Research](https://www.zillow.com/research/data/) — for-sale inventory. (Data provided by Zillow Group.)
 - [Nominatim](https://nominatim.org/) — address search and reverse geocoding. Address searches are sent to Nominatim.

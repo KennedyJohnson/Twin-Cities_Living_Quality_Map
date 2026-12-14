@@ -70,6 +70,7 @@ def main():
     print("=" * 70)
     print(f"Running the remaining {len(independent)} exports in parallel...")
     print("=" * 70)
+    errors = []
     with ThreadPoolExecutor(max_workers=len(independent)) as executor:
         future_to_name = {executor.submit(fn): name for name, fn in independent.items()}
         for future in as_completed(future_to_name):
@@ -79,6 +80,7 @@ def main():
                 print(f"[OK] {name} complete")
             except Exception as e:
                 print(f"[ERROR] {name} failed: {e}")
+                errors.append((name, str(e)))
 
     print("=" * 70)
     print("Running export_radius_score_samples.py (needs the exports above)")
@@ -88,9 +90,15 @@ def main():
         print("[OK] export_radius_score_samples complete")
     except Exception as e:
         print(f"[ERROR] export_radius_score_samples failed: {e}")
+        errors.append(("export_radius_score_samples", str(e)))
 
     elapsed = time.time() - start
     print()
+    if errors:
+        # Previously export errors were printed but exited 0, so CI committed
+        # half-updated data (e.g. missing timeseries_mpls.json after a permit
+        # fetch failure). Fail the workflow instead.
+        raise RuntimeError(f"Export failures: {errors}")
     print(f"All exports complete in {elapsed:.1f}s.")
 
 

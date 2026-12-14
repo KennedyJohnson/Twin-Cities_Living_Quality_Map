@@ -29,6 +29,7 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -66,42 +67,59 @@ QUERY_CACHE_DIR = CACHE_DIR / "query_cache"
 # margin clean_walkability.py already widened to.
 DEFAULT_BBOX = (44.78, -93.50, 45.15, -92.80)
 
+# aggregate_all() loads sources in a thread pool; every OSM cleaner calls
+# ensure_extract_downloaded() concurrently. Without this lock they all saw
+# a missing/stale extract and downloaded to the same .tmp path at once,
+# producing truncated .pbf files and zeroed-out St. Paul OSM metrics.
+_EXTRACT_LOCK = threading.Lock()
+
 
 def ensure_extract_downloaded():
     """Download the Minnesota .pbf if missing or older than
-    EXTRACT_MAX_AGE_DAYS. Returns the local file path."""
-    if EXTRACT_PATH.exists():
-        age_days = (time.time() - EXTRACT_PATH.stat().st_mtime) / 86400
-        if age_days < EXTRACT_MAX_AGE_DAYS:
-            return EXTRACT_PATH
+    EXTRACT_MAX_AGE_DAYS. Returns the local file path.
 
-    CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp_path = EXTRACT_PATH.with_suffix(".pbf.tmp")
-    year = time.gmtime().tm_year % 100
-    urls = [EXTRACT_URL, SNAPSHOT_URL.format(yy=year), SNAPSHOT_URL.format(yy=year - 1)]
-    session = requests.Session()
-    session.max_redirects = 5  # a redirect loop should fail fast and move on to the next URL
-    last_error = None
-    for url in urls:
-        print(f"[INFO] Downloading Minnesota OSM extract from {url} "
-              f"(one-time/monthly ~270MB download, replaces live Overpass calls)...")
-        try:
-            with session.get(url, stream=True, timeout=300) as response:
-                response.raise_for_status()
-                with open(tmp_path, "wb") as f:
-                    for chunk in response.iter_content(chunk_size=1024 * 1024):
-                        f.write(chunk)
-        except requests.RequestException as e:
-            last_error = e
-            print(f"[WARNING] OSM extract download failed from {url} ({e})")
-            continue
-        tmp_path.replace(EXTRACT_PATH)
-        print(f"[OK] Downloaded OSM extract to {EXTRACT_PATH} "
-              f"({EXTRACT_PATH.stat().st_size / 1e6:.0f} MB)")
-        if url != EXTRACT_URL:
-            print(f"[WARNING] Using the dated snapshot {url}; OSM layers reflect that date, not today")
-        return EXTRACT_PATH
-    raise last_error
+    Serialized across threads: aggregate_all() calls every OSM cleaner from
+    a thread pool, so without a lock concurrent downloads collided on the
+    same temporary file and left a truncated extract behind.
+    """
+    with _EXTRACT_LOCK:
+        if EXTRACT_PATH.exists():
+            age_days = (time.time() - EXTRACT_PATH.stat().st_mtime) / 86400
+            if age_days < EXTRACT_MAX_AGE_DAYS:
+                return EXTRACT_PATH
+
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        tmp_path = EXTRACT_PATH.with_suffix(".pbf.tmp")
+        year = time.gmtime().tm_year % 100
+        urls = [EXTRACT_URL, SNAPSHOT_URL.format(yy=year), SNAPSHOT_URL.format(yy=year - 1)]
+        session = requests.Session()
+        session.max_redirects = 5  # a redirect loop should fail fast and move on to the next URL
+        last_error = None
+        for url in urls:
+            print(f"[INFO] Downloading Minnesota OSM extract from {url} "
+                  f"(one-time/monthly ~270MB download, replaces live Overpass calls)...")
+            try:
+                with session.get(url, stream=True, timeout=300) as response:
+                    response.raise_for_status()
+                    with open(tmp_path, "wb") as f:
+                        for chunk in response.iter_content(chunk_size=1024 * 1024):
+                            f.write(chunk)
+                if tmp_path.stat().st_size < 1_000_000:
+                    raise requests.RequestException(
+                        f"downloaded OSM extract is implausibly small ({tmp_path.stat().st_size} bytes)")
+            except requests.RequestException as e:
+                last_error = e
+                print(f"[WARNING] OSM extract download failed from {url} ({e})")
+                if tmp_path.exists():
+                    tmp_path.unlink()
+                continue
+            tmp_path.replace(EXTRACT_PATH)
+            print(f"[OK] Downloaded OSM extract to {EXTRACT_PATH} "
+                  f"({EXTRACT_PATH.stat().st_size / 1e6:.0f} MB)")
+            if url != EXTRACT_URL:
+                print(f"[WARNING] Using the dated snapshot {url}; OSM layers reflect that date, not today")
+            return EXTRACT_PATH
+        raise last_error
 
 
 def _in_bbox(lat, lon, bbox):
@@ -149,7 +167,11 @@ class _ElementCollector(osmium.SimpleHandler):
         if not self.way_matcher(tags):
             return
         try:
-            coords = [(nd.location.lat, nd.location.lon) for nd in w.nodes if nd.location.valid()]
+            node_refs, coords = [], []
+            for nd in w.nodes:
+                if nd.location.valid():
+                    node_refs.append(nd.ref)
+                    coords.append((nd.location.lat, nd.location.lon))
         except osmium.InvalidLocationError:
             return
         if not coords or not any(_in_bbox(lat, lon, self.bbox) for lat, lon in coords):
@@ -160,6 +182,9 @@ class _ElementCollector(osmium.SimpleHandler):
         element = {"type": "way", "id": w.id, "tags": tags}
         if self.want_way_geometry:
             element["geometry"] = [{"lat": lat, "lon": lon} for lat, lon in coords]
+            # Street-intersection detection needs node ids alongside geometry;
+            # without them walk_score._intersection_points skipped every way.
+            element["nodes"] = node_refs
         else:
             element["center"] = {
                 "lat": sum(c[0] for c in coords) / len(coords),
@@ -288,10 +313,10 @@ def osm_points_by_district(city, fetch, row_fields, columns, label, empty_error,
     try:
         elements = fetch()
     except Exception as e:
-        if fallback_behavior == "strict":
-            raise
-        print(f"[WARNING] Overpass API fetch failed ({e}); {label} will be excluded from scoring")
-        return pd.DataFrame(columns=columns)
+        # Returning an empty frame here used to be silently zero-filled into a
+        # real 0 for every district by aggregate_by_source(), turning a fetch
+        # failure into a scored "no amenities" city. Fail the build instead.
+        raise RuntimeError(f"{label} fetch failed: {e}") from e
 
     rows = []
     for element in elements:
@@ -313,7 +338,7 @@ def osm_points_by_district(city, fetch, row_fields, columns, label, empty_error,
 
     points = pd.DataFrame(rows, columns=columns)
 
-    if points.empty and fallback_behavior == "strict":
+    if points.empty:
         raise ValueError(empty_error)
 
     return points

@@ -20,11 +20,11 @@ export default function DataSourcesSection() {
         <TechRow name="OpenStreetMap" href="https://www.openstreetmap.org/" use="trails, transit stops, schools, grocery stores, restaurants/bars, healthcare facilities, entertainment venues, apartment buildings, street network (Walk/Bike Score), and the named-place search index" />
         <TechRow name="Geofabrik" href="https://download.geofabrik.de/" use="a monthly-refreshed Minnesota OSM data extract, queried locally instead of the public Overpass API: faster and immune to that API's rate limits/outages" />
         <TechRow name="Nominatim" href="https://nominatim.org/" use="address search-bar geocoding and reverse-geocoding a clicked map point to a street address. Address searches are sent to Nominatim, run by the OpenStreetMap Foundation" />
-        <TechRow name="U.S. Census Bureau ACS 5-Year Estimates" href="https://www.census.gov/programs-surveys/acs" use="median home value, gross rent, household income, poverty rate, housing cost burden, homeownership rate, unemployment rate, broadband/internet access. This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau" />
+        <TechRow name="U.S. Census Bureau ACS 5-Year Estimates" href="https://www.census.gov/programs-surveys/acs" use="median home value, gross rent, household income, poverty rate, housing cost burden, homeownership rate, unemployment rate, broadband/internet access, educational attainment, Gini inequality index, vacancy rate, commute mode/time, median age, and diversity. This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau" />
         <TechRow name="Zillow Research" href="https://www.zillow.com/research/data/" use="for-sale home listing inventory by ZIP, used as a housing-market tightness signal (Data provided by Zillow Group.)" />
         <TechRow name="MnDOT Traffic Forecasting & Analysis" href="https://www.dot.state.mn.us/traffic/data/" use="Annual Average Daily Traffic (AADT) volumes and pedestrian/cyclist crash locations" />
-        <TechRow name="CDC PLACES" href="https://www.cdc.gov/places/" use="obesity and diabetes prevalence by census tract" />
-        <TechRow name="Supabase" href="https://supabase.com/" use="PostGIS database holding ~100K OpenStreetMap houses (the Houses map layer and Find Your Match) and a month-by-month history of every district score" />
+        <TechRow name="CDC PLACES" href="https://www.cdc.gov/places/" use="obesity, diabetes, asthma, and smoking prevalence by census tract" />
+        <TechRow name="Supabase" href="https://supabase.com/" use="PostGIS database holding ~200K OpenStreetMap houses (the Houses map layer and Find Your Match) and a month-by-month history of every district score" />
         <TechRow name="FEMA National Risk Index" href="https://hazards.fema.gov/nri/" use="natural hazard risk score by census tract" />
         <TechRow name="OpenFreeMap" href="https://openfreemap.org/" use="the vector basemap tiles, drawn by MapLibre: no API key, OpenStreetMap-based (© OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors)" />
       </ul>
@@ -35,10 +35,10 @@ export default function DataSourcesSection() {
         <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.
       </p>
       <p className="page-note page-note-small">
-        St. Paul&apos;s crime data has no geocoded address in the source, only a district, so
-        individual crime incidents aren&apos;t plotted as markers on the map (Minneapolis crime
-        does include real coordinates and is plotted). St. Paul crime still fully feeds the
-        Safety index and district-level Crime Rate metric.
+        St. Paul&apos;s crime feed has no exact coordinates, so St. Paul crime markers are
+        approximate block-level locations geocoded from the incident block field (Minneapolis
+        crime has source coordinates). District-level Crime Rate uses every mapped incident, not
+        just the sampled markers shown on the map.
       </p>
 
       <h3>

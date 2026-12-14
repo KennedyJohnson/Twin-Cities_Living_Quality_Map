@@ -118,8 +118,22 @@ def explain(rows, target, features):
             "score_sd": round(float(y.std()), 2), "drivers": drivers}
 
 
+def validate_rows(rows):
+    """Refuse to publish score-driver results from a partial/broken export
+    (e.g. one city missing permits once made n_districts=17 instead of 28)."""
+    if len(rows) != 28:
+        raise ValueError(f"Expected 28 districts, got {len(rows)}")
+    for target, feats in [("health_score", [f for fs in COMPONENTS.values() for f in fs]),
+                          *[(c, fs) for c, fs in COMPONENTS.items()]]:
+        missing_by_row = [r["district_id"] for r in rows if r.get(target) is None
+                          or any(r.get(f) is None for f in feats)]
+        if missing_by_row:
+            raise ValueError(f"Cannot explain {target}: missing values for districts {missing_by_row}")
+
+
 def main():
     rows = load_rows()
+    validate_rows(rows)
     all_features = [f for fs in COMPONENTS.values() for f in fs]
     results = {"total": explain(rows, "health_score", all_features)}
     component_totals = {}

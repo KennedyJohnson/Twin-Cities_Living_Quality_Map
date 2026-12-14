@@ -5,10 +5,10 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, Responsi
 
 interface CitywideSeries {
   years: number[];
-  crime: number[];
-  permits: number[];
-  requests: number[];
-  housing: number[];
+  crime: (number | null)[];
+  permits: (number | null)[];
+  requests: (number | null)[];
+  housing: (number | null)[];
   population: number;
 }
 
@@ -56,8 +56,8 @@ export default function TimeSeriesComparisonChart({ metric }: TimeSeriesComparis
           .map((year) => {
             const si = stpaulData.years.indexOf(year);
             const mi = mplsData.years.indexOf(year);
-            const stpaulCount = si >= 0 ? stpaulData[metric][si] : null;
-            const mplsCount = mi >= 0 ? mplsData[metric][mi] : null;
+            const stpaulCount = si >= 0 ? (stpaulData[metric][si] ?? null) : null;
+            const mplsCount = mi >= 0 ? (mplsData[metric][mi] ?? null) : null;
             return {
               year,
               [CITY_LABELS.stpaul]: stpaulCount !== null ? (stpaulCount / stpaulPop) * 1000 : null,

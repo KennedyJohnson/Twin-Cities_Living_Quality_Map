@@ -114,14 +114,16 @@ def _grid_points(polygon, n=GRID_SIZE):
 
 
 def _nearest_distances_km(grid_pts, amenity_pts):
-    """Nearest-amenity distance (km) for each grid point, via flat-earth
-    degree distance * 111 km/degree (fine at this latitude for short
-    distances, same approximation used by clean_walkability.py)."""
+    """Nearest-amenity distance (km) for each grid point using a local
+    equirectangular approximation (longitude degrees are shorter than
+    latitude degrees at this latitude)."""
     if len(amenity_pts) == 0 or len(grid_pts) == 0:
         return np.full(len(grid_pts), np.inf)
-    diff = grid_pts[:, None, :] - amenity_pts[None, :, :]
+    lat0 = np.radians(grid_pts[:, 1].mean())
+    scale = np.array([np.cos(lat0), 1.0])
+    diff = (grid_pts[:, None, :] - amenity_pts[None, :, :]) * scale
     dist_deg = np.sqrt((diff ** 2).sum(axis=2)).min(axis=1)
-    return dist_deg * 111.0
+    return dist_deg * 111.32
 
 
 def _proximity_scores(grid_pts, amenity_pts):
@@ -172,20 +174,17 @@ def _raw_walk_components(city):
         try:
             amenity_points[name] = _extract_points(fetch_fn())
         except Exception as e:
-            print(f"  [WARNING] {name} fetch failed for walk score ({e}); excluded")
-            amenity_points[name] = np.empty((0, 2))
+            raise RuntimeError(f"{name} fetch failed for walk score: {e}") from e
 
     try:
         intersection_pts = _intersection_points(_fetch_street_ways())
     except Exception as e:
-        print(f"  [WARNING] Street network fetch failed ({e}); intersection density excluded")
-        intersection_pts = np.empty((0, 2))
+        raise RuntimeError(f"Street network fetch failed for walk score: {e}") from e
+    if len(intersection_pts) == 0:
+        raise RuntimeError("Street network produced no intersections; refusing to score a constant 50 for intersection density")
 
-    try:
-        trails = clean_walkability(city=city)
-        trail_km_by_district = trails.groupby("district_id")["value"].sum().to_dict() if not trails.empty else {}
-    except Exception:
-        trail_km_by_district = {}
+    trails = clean_walkability(city=city)
+    trail_km_by_district = trails.groupby("district_id")["value"].sum().to_dict() if not trails.empty else {}
 
     proximity_by_district = {}
     intersection_density_by_district = {}

@@ -13,7 +13,7 @@
       "metric_name": "crime_rate_pc",
       "metric_label": "Crime Rate per 1000 residents",
       "metric_unit": "incidents per 1000 pop",
-      "description": "Police-reported crime incidents (full unfiltered feed)"
+      "description": "Police-reported crime incidents (excluding non-crime Proactive Police Visit/Community Event rows), shared trailing window"
     },
     {
       "id": "permits",
@@ -25,7 +25,7 @@
       "weight_in_component": 1.0,
       "raw_data_file": "../data/Approved_Building_Permits_-7890413957898939046.csv",
       "metric_name": "permit_rate_pc",
-      "metric_label": "Permits per 1000 residents",
+      "metric_label": "Building Permits per 1000 residents",
       "metric_unit": "permits per 1000 pop",
       "description": "Approved building/development permits"
     },
@@ -41,7 +41,7 @@
       "metric_label": "Unemployed Residents per 1000 residents",
       "metric_unit": "unemployed per 1000 pop",
       "description": "Census ACS unemployed labor-force count within district; more unemployment lowers Opportunity",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "housing_market",
@@ -55,7 +55,7 @@
       "metric_label": "For-Sale Home Listings per 1000 residents",
       "metric_unit": "listings per 1000 pop",
       "description": "Zillow Research for-sale home inventory by ZIP; fewer active listings relative to population indicates a tighter, more in-demand housing market, raising Opportunity. NOTE: this is a deliberate but debatable modeling choice (the seller's-market reading) - an equally defensible buyer's-market reading would treat fewer listings as LESS opportunity, since there's less available to buy into.",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "walkability",
@@ -69,7 +69,7 @@
       "metric_label": "Trail/Path km per 1000 residents",
       "metric_unit": "km per 1000 pop",
       "description": "Length of trails, footpaths, and parks (OpenStreetMap) within district",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "transit",
@@ -83,7 +83,7 @@
       "metric_label": "Transit Stops per 1000 residents",
       "metric_unit": "stops per 1000 pop",
       "description": "Metro Transit bus stops, light rail stations, and platforms (OpenStreetMap) within district",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "schools",
@@ -97,7 +97,7 @@
       "metric_label": "Schools per 1000 residents",
       "metric_unit": "schools per 1000 pop",
       "description": "Schools, colleges, and universities (OpenStreetMap) within district",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "groceries",
@@ -111,7 +111,7 @@
       "metric_label": "Grocery Stores per 1000 residents",
       "metric_unit": "stores per 1000 pop",
       "description": "Supermarkets and grocery stores (OpenStreetMap) within district",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "restaurants",
@@ -125,7 +125,7 @@
       "metric_label": "Restaurants/Bars per 1000 residents",
       "metric_unit": "venues per 1000 pop",
       "description": "Restaurants, bars, pubs, cafes, and fast food (OpenStreetMap) within district",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "entertainment",
@@ -139,7 +139,7 @@
       "metric_label": "Entertainment Venues per 1000 residents",
       "metric_unit": "venues per 1000 pop",
       "description": "Movie theaters, performing-arts venues, museums/galleries, nightlife, and entertainment-recreation venues (OpenStreetMap) within district",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "traffic",
@@ -153,7 +153,7 @@
       "metric_label": "Vehicle-km Traveled per 1000 residents",
       "metric_unit": "vehicle-km/day per 1000 pop",
       "description": "Annual Average Daily Traffic (MnDOT) x road segment length within district, a proxy for traffic exposure; higher volume lowers Transportation",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "healthcare",
@@ -167,7 +167,7 @@
       "metric_label": "Healthcare Facilities per 1000 residents",
       "metric_unit": "facilities per 1000 pop",
       "description": "Hospitals, clinics, doctors' offices, and pharmacies (OpenStreetMap) within district",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "health",
@@ -178,10 +178,10 @@
       "health_component": "safety",
       "weight_in_component": 0.5,
       "metric_name": "chronic_disease_pc",
-      "metric_label": "Residents with Obesity or Diabetes per 1000 residents",
-      "metric_unit": "affected residents per 1000 pop",
-      "description": "CDC PLACES obesity + diabetes prevalence, converted to an estimated affected-resident count; higher burden lowers Safety",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "metric_label": "Chronic Disease Risk Factors per 1000 residents",
+      "metric_unit": "prevalence-weighted count per 1000 pop",
+      "description": "CDC PLACES obesity, diabetes, asthma, and smoking prevalence (four measures summed as an estimated affected-resident/condition count; individuals can count under more than one measure), higher burden lowers Safety",
+      "fallback_behavior": "strict"
     },
     {
       "id": "crashes",
@@ -195,7 +195,7 @@
       "metric_label": "Pedestrian/Cyclist Crashes per 1000 residents",
       "metric_unit": "crashes per 1000 pop",
       "description": "MnDOT/MnDPS vulnerable-road-user crash locations (2016-2021) within district; more crashes lowers Safety",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     },
     {
       "id": "disaster_risk",
@@ -209,7 +209,7 @@
       "metric_label": "Natural Hazard Risk per 1000 residents",
       "metric_unit": "risk-weighted residents per 1000 pop",
       "description": "FEMA National Risk Index composite score (18 natural hazards) weighted by tract population; higher risk lowers Safety",
-      "fallback_behavior": "exclude_from_scoring_if_geography_fails"
+      "fallback_behavior": "strict"
     }
   ]
 }

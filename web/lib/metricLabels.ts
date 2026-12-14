@@ -22,25 +22,25 @@ export const metricLabels: Record<string, { label: string; unit: string; source:
   trail_km_pc: {
     label: 'Trail/Path Length',
     unit: 'km per 1,000 residents',
-    source: 'OpenStreetMap (via Overpass API, live/current data)',
+    source: 'OpenStreetMap (Geofabrik Minnesota extract, current snapshot)',
     component: 'transportation',
   },
   transit_stops_pc: {
     label: 'Transit Stop Rate',
     unit: 'stops per 1,000 residents',
-    source: 'OpenStreetMap (via Overpass API, live/current data)',
+    source: 'OpenStreetMap (Geofabrik Minnesota extract, current snapshot)',
     component: 'transportation',
   },
   schools_pc: {
     label: 'School Access Rate',
     unit: 'schools per 1,000 residents',
-    source: 'OpenStreetMap (via Overpass API, live/current data)',
+    source: 'OpenStreetMap (Geofabrik Minnesota extract, current snapshot)',
     component: 'amenities',
   },
   grocery_pc: {
     label: 'Grocery Store Access Rate',
     unit: 'stores per 1,000 residents',
-    source: 'OpenStreetMap (via Overpass API, live/current data)',
+    source: 'OpenStreetMap (Geofabrik Minnesota extract, current snapshot)',
     component: 'amenities',
   },
   traffic_vkm_pc: {
@@ -69,25 +69,25 @@ export const metricLabels: Record<string, { label: string; unit: string; source:
   healthcare_pc: {
     label: 'Healthcare Access Rate',
     unit: 'facilities per 1,000 residents',
-    source: 'OpenStreetMap (via Overpass API, live/current data)',
+    source: 'OpenStreetMap (Geofabrik Minnesota extract, current snapshot)',
     component: 'amenities',
   },
   restaurants_pc: {
     label: 'Restaurant/Bar Access Rate',
     unit: 'venues per 1,000 residents',
-    source: 'OpenStreetMap (via Overpass API, live/current data)',
+    source: 'OpenStreetMap (Geofabrik Minnesota extract, current snapshot)',
     component: 'amenities',
   },
   entertainment_pc: {
     label: 'Entertainment Venue Access Rate',
     unit: 'venues per 1,000 residents',
-    source: 'OpenStreetMap (via Overpass API, live/current data)',
+    source: 'OpenStreetMap (Geofabrik Minnesota extract, current snapshot)',
     component: 'amenities',
   },
   chronic_disease_pc: {
     label: 'Chronic Disease Burden',
     unit: 'affected residents per 1,000 residents',
-    source: 'CDC PLACES (obesity + diabetes prevalence, 2023)',
+    source: 'CDC PLACES (obesity, diabetes, asthma, and smoking prevalence)',
     component: 'safety',
     inverted: true,
   },
@@ -146,10 +146,10 @@ export const indexLabels: Record<string, string> = {
 };
 
 export const indexDescriptions: Record<string, string> = {
-  safety: 'Comprised of: Crime Rate, Pedestrian/Cyclist Crash Rate, Natural Hazard Risk, and Chronic Disease Burden.',
-  opportunity: 'Comprised of: Permit Rate and Unemployment Rate. More development raises this index; more unemployment lowers it.',
-  amenities: 'Comprised of: Schools, Grocery Stores, Restaurants/Bars, Healthcare Access, and Entertainment Venues where available, blended 85/15 with Broadband Access below.',
-  transportation: 'Comprised of: Trail/Path Length and Transit Stop Rate (direct) minus Traffic Volume (inverted), blended 25% with the Walk/Bike Score and 15% with the Commute Quality score below.',
+  safety: 'Weighted blend: Crime Rate 40%, Pedestrian/Cyclist Crash Rate, Natural Hazard Risk, and Chronic Disease Burden 20% each (all inverted).',
+  opportunity: 'Comprised of: Permit Rate, Unemployment Rate (inverted), and For-Sale Housing Market Tightness (inverted), blended 85/15 with Educational Attainment. More development, less unemployment, and a tighter market raise this index.',
+  amenities: 'Comprised of: Schools, Grocery Stores, Restaurants/Bars, Healthcare Access, and Entertainment Venues (equal weight), blended 85/15 with Broadband Access below.',
+  transportation: 'Comprised of: Trail/Path Length and Transit Stop Rate (direct) and Traffic Volume (inverted) as equal thirds of a 60% base, blended 25% with the Walk/Bike Score and 15% with the Commute Quality score below.',
   affordability: 'Comprised of: Census median home value, median gross rent, median household income, poverty rate, housing cost burden (% of income spent on rent), homeownership rate, income inequality (Gini index), and housing vacancy rate (lower = better).',
   walkability_score: 'A Zillow-style Walk/Bike Score: distance-decay proximity to groceries, restaurants/bars, transit, schools, and healthcare, plus street-intersection density (a block-size/bikeability proxy) and trail km per capita. Closer amenities, denser intersections, and more trails raise this score. Feeds 25% of the Transportation index.',
   education_score: "Share of adults 25+ with a bachelor's degree or higher (Census ACS), relative to other districts. Feeds 15% of the Opportunity index.",

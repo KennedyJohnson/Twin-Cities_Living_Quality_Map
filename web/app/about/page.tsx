@@ -39,7 +39,7 @@ export default function AboutPage() {
 
       <p className="page-note">
         The score also tracks neighborhood demographics closely: across the 28 districts, poverty rate
-        and racial/ethnic diversity alone explain about 60% of the variation in the overall score.
+        and racial/ethnic diversity alone explain roughly 70% of the variation in the overall score.
         Part of that reflects real differences in conditions, but part is how the inputs are built. CDC
         chronic-disease figures are modeled partly from demographics (they correlate −0.85 with
         bachelor&apos;s-degree share), poverty and unemployment each appear directly, and police-reported
@@ -82,20 +82,21 @@ export default function AboutPage() {
       </p>
 
       <ul>
-        <li><strong>Safety &amp; Health (20%)</strong>: crime rate, pedestrian/cyclist crash rate, natural hazard risk, and chronic disease burden (obesity/diabetes prevalence), all inverted</li>
-        <li><strong>Opportunity (20%)</strong>: building permit rate per capita, unemployment rate (inverted), and Zillow for-sale home-listing tightness (fewer listings relative to population reads as a tighter, more in-demand market)</li>
-        <li><strong>Amenities &amp; Services (20%)</strong>: schools, grocery stores, restaurants/bars, healthcare access, and entertainment venues (movie theaters, performing-arts venues, museums/galleries, nightlife, bowling/arcades), blended 85/15 with a Census broadband/internet-access rate</li>
-        <li><strong>Transportation (20%)</strong>: trail/path length and transit stop rate, minus traffic volume (inverted); blended 70/30 with a Zillow-style Walk/Bike Score (distance-decay proximity to daily-need amenities plus street-intersection density)</li>
-        <li><strong>Economic Profile (20%)</strong>: Census median home value, rent, poverty rate, and housing cost burden (all inverted), plus median household income and homeownership rate</li>
+        <li><strong>Safety &amp; Health (20%)</strong>: crime rate (40% of the component), pedestrian/cyclist crash rate, natural hazard risk, and chronic disease burden (CDC PLACES obesity, diabetes, asthma, and smoking prevalence; 20% each), all inverted</li>
+        <li><strong>Opportunity (20%)</strong>: building permit rate per capita (50% of the base), unemployment rate (inverted, 25%), and Zillow for-sale home-listing tightness (inverted, 25%: fewer listings relative to population reads as a tighter, more in-demand market), blended 85/15 with Census bachelor&apos;s-degree attainment</li>
+        <li><strong>Amenities &amp; Services (20%)</strong>: schools, grocery stores, restaurants/bars, healthcare access, and entertainment venues (movie theaters, performing-arts venues, museums/galleries, nightlife, bowling/arcades), each 20% of the base and blended 85/15 with a Census broadband/internet-access rate</li>
+        <li><strong>Transportation (20%)</strong>: trail/path length, transit stop rate, and inverted traffic volume (equal thirds of the 60% base), blended 25% with a Zillow-style Walk/Bike Score (distance-decay proximity to daily-need amenities plus street-intersection density) and 15% with a Census commute score (shorter commute time and more transit/walk/bike commuting)</li>
+        <li><strong>Economic Profile (20%)</strong>: Census median home value, median gross rent, poverty rate, housing cost burden, income inequality (Gini index), and housing vacancy rate (all inverted), plus median household income and homeownership rate (higher = better)</li>
       </ul>
 
       <p>
         All 28 districts across both cities (17 St. Paul District Councils + 11 Minneapolis
         Communities) are normalized together in one pool, not city-by-city, so a &quot;72&quot; means
-        the same thing in either city. Crime and permit counts are restricted to a shared trailing
-        recent-years window before becoming rates, so the two cities&apos; differing data-history
-        lengths (e.g. one dataset back to 2014, another only to 2019) don&apos;t skew which city
-        looks safer or more active than it really is.
+        the same thing in either city. Crime and permit counts are restricted to the same trailing
+        recent-years date range in both cities &mdash; ending at the earlier of the two cities&apos;
+        latest available records &mdash; before becoming rates, so differing data-history lengths
+        or a lagging city feed (for example, St. Paul permits currently stop in mid-2025) don&apos;t
+        skew which city looks safer or more active than it really is.
       </p>
 
       <h3>

@@ -71,6 +71,14 @@ jobs:
           pip install "shap==0.54.1"
           python -m analysis.score_drivers.shap_drivers
 
+      - name: Recompute score validation
+        working-directory: pipeline
+        run: python -m analysis.score_validation.validate
+
+      - name: Validate exported web data
+        working-directory: pipeline
+        run: python validate_outputs.py
+
       - name: Save score history to Supabase
         working-directory: pipeline
         continue-on-error: true

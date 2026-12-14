@@ -10,11 +10,13 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 
 import json
+import math
 import inspect
 import pandas as pd
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from core.load import load_population
+from core.date_window import shared_window_bounds, filter_between
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 
@@ -89,7 +91,20 @@ def aggregate_by_source(source_id, cleaned_data, population_df):
 
     return result
 
-def _load_source(source, city):
+# Count-based scoring sources that share a trailing date window across
+# cities. The window end is capped at the earlier of the two cities' last
+# available record for that source, so a feed that stops updating (St.
+# Paul's permits end mid-2025) can't be compared against a city that has
+# data through today.
+SHARED_WINDOW_DATE_COLUMNS = {
+    "crime": {"stpaul": "DATE", "mpls": "occurred_date"},
+    "permits": {"stpaul": "ISSUEDATE", "mpls": "issue_date"},
+    "requests": {"stpaul": "REQUEST_DATE", "mpls": "opened_date"},
+    "housing": {"stpaul": "ProjectPermitIssueDate", "mpls": "issue_date"},
+}
+
+
+def _load_source(source, city, apply_window=None):
     """Import a source's loader module and fetch+clean its data. Runs in a worker thread."""
     source_id = source["id"]
     loader_module_name = source["loader_module"]
@@ -109,7 +124,48 @@ def _load_source(source, city):
     # (e.g. clean_crime_mpls) don't, so only pass it when supported.
     if "city" in params:
         kwargs["city"] = city
+    if "fallback_behavior" in params:
+        # Never silently exclude a source / zero-fill an outage: a missing
+        # source makes cross-city comparison invalid.
+        kwargs["fallback_behavior"] = source.get("fallback_behavior", "strict")
+    if apply_window is not None and "apply_window" in params:
+        kwargs["apply_window"] = apply_window
     return loader_func(**kwargs)
+
+
+def validate_combined_metrics(combined, populations, sources_config):
+    """Fail loudly if any scored source is missing, has no records for a
+    city, or doesn't cover every district. A partial source silently
+    changes that component's weights for one city only and breaks the
+    pooled cross-city comparison."""
+    expected_ids = [s["id"] for s in sources_config]
+    missing_sources = [sid for sid in expected_ids if sid not in combined]
+    if missing_sources:
+        raise ValueError(f"Missing scored source(s) after aggregation: {missing_sources}")
+
+    all_ids = set()
+    for df in populations.values():
+        all_ids.update(int(d) for d in df["district_id"])
+
+    for source_id in expected_ids:
+        metrics = combined[source_id].get("metrics", {})
+        missing_districts = sorted(all_ids - set(metrics))
+        if missing_districts:
+            raise ValueError(f"{source_id}: missing district metrics for {missing_districts}")
+        total_raw = sum(m.get("raw_count", 0) for m in metrics.values())
+        if total_raw <= 0:
+            raise ValueError(f"{source_id}: zero total records across all districts")
+        for city, pop_df in populations.items():
+            city_ids = {int(d) for d in pop_df["district_id"]}
+            city_total = sum(metrics[d].get("raw_count", 0) for d in city_ids)
+            if city_total <= 0:
+                raise ValueError(f"{source_id}: zero total records for {city} "
+                                 f"(source fetch/join likely failed)")
+        for district_id, m in metrics.items():
+            raw = m.get("raw_count")
+            rate = m.get("rate_per_1000")
+            if raw is None or rate is None or raw < 0 or rate < 0 or not math.isfinite(rate):
+                raise ValueError(f"{source_id}: invalid metric for district {district_id}: {m}")
 
 
 def aggregate_all(city="stpaul"):
@@ -136,6 +192,7 @@ def aggregate_all(city="stpaul"):
             for source in sources
         }
 
+        errors = []
         for future in as_completed(future_to_source):
             source = future_to_source[future]
             source_id = source["id"]
@@ -151,6 +208,9 @@ def aggregate_all(city="stpaul"):
                 print(f"Aggregating {source_id}... [OK] {len(metrics)} districts")
             except Exception as e:
                 print(f"Aggregating {source_id}... [ERROR] {e}")
+                errors.append((source_id, str(e)))
+        if errors:
+            raise RuntimeError(f"Source aggregation failed for {city}: {errors}")
 
     # Preserve config's source order in the returned dict (order-independent
     # for downstream consumers, but keeps output/log diffs stable).
@@ -167,31 +227,77 @@ def aggregate_all_combined():
     aren't actually comparable even though the frontend displays and ranks
     them as if they were).
 
+    Count sources (crime, permits, requests, housing) are loaded WITHOUT
+    their per-cleaned default window, then filtered here to an exact shared
+    date range: Jan 1 of since_year() through the earlier of the two
+    cities' last available record for that source. That keeps both cities
+    on the same calendar interval even when one feed lags the other.
+
     St. Paul district_ids (1-17) and Minneapolis's (101-111) never collide,
     so merging is a plain dict union per source_id. Both cities' source
-    configs define the same 16 source ids with matching health_component/
-    rate_direction/weight_in_component (verified) - they only differ in
-    metric_name/label text and loader_module, which don't affect scoring.
+    configs define the same 15 source ids with matching health_component/
+    rate_direction/weight_in_component (see config parity test) - they only
+    differ in metric_name/label text and loader_module, which don't affect
+    scoring. Any source error or missing city/district raises instead of
+    silently changing the metric set for one city.
 
     Returns:
         dict: {source_id: {district_id: {rate_per_1000, raw_count}}} for
-        all 28 districts, plus each source's "metric_name" (from whichever
-        city defined it, since only cosmetic wording ever differs).
+        all 28 districts, plus each source's "metric_name".
     """
-    stpaul = aggregate_all(city="stpaul")
-    mpls = aggregate_all(city="mpls")
+    sp_config = load_config(city="stpaul")["sources"]
+    mp_config = load_config(city="mpls")["sources"]
+    sp_by_id = {s["id"]: s for s in sp_config}
+    mp_by_id = {s["id"]: s for s in mp_config}
+    if set(sp_by_id) != set(mp_by_id):
+        raise ValueError(f"City source configs differ: stpaul-only={set(sp_by_id)-set(mp_by_id)}, "
+                         f"mpls-only={set(mp_by_id)-set(sp_by_id)}")
+    sources_config = sp_config
+    populations = {"stpaul": load_population(city="stpaul"),
+                   "mpls": load_population(city="mpls")}
+
+    print("Aggregating both cities together for one pooled normalization...")
+    tasks = [("stpaul", s) for s in sp_config] + [("mpls", s) for s in mp_config]
+    cleaned = {}
+    errors = []
+    with ThreadPoolExecutor(max_workers=min(8, len(tasks)) or 1) as executor:
+        future_to_key = {
+            executor.submit(_load_source, source, city, apply_window=False): (city, source["id"])
+            for city, source in tasks
+        }
+        for future in as_completed(future_to_key):
+            city, source_id = future_to_key[future]
+            try:
+                cleaned[(city, source_id)] = future.result()
+            except Exception as e:
+                print(f"Loading {source_id} ({city})... [ERROR] {e}")
+                errors.append((city, source_id, str(e)))
+    if errors:
+        raise RuntimeError(f"Data source load failed: {errors}")
+
+    for source_id, date_cols in SHARED_WINDOW_DATE_COLUMNS.items():
+        if source_id not in sp_by_id:
+            continue
+        dfs = {city: cleaned[(city, source_id)] for city in ("stpaul", "mpls")}
+        start, end = shared_window_bounds(dfs, date_cols, epoch_ms=True)
+        for city, date_col in date_cols.items():
+            cleaned[(city, source_id)] = filter_between(
+                cleaned[(city, source_id)], date_col, start, end, epoch_ms=True)
+        print(f"  {source_id}: shared window {start.date()} .. {end.date()} "
+              f"({', '.join(f'{c}={len(cleaned[(c, source_id)])}' for c in ('stpaul', 'mpls'))})")
 
     combined = {}
-    for source_id in set(stpaul) | set(mpls):
-        sp_entry = stpaul.get(source_id)
-        mp_entry = mpls.get(source_id)
-        metric_name = (sp_entry or mp_entry)["metric_name"]
+    for source in sources_config:
+        source_id = source["id"]
+        metric_name = source["metric_name"]
         metrics = {}
-        if sp_entry:
-            metrics.update(sp_entry["metrics"])
-        if mp_entry:
-            metrics.update(mp_entry["metrics"])
+        for city in ("stpaul", "mpls"):
+            city_metrics = aggregate_by_source(source_id, cleaned[(city, source_id)], populations[city])
+            metrics.update(city_metrics)
+            print(f"Aggregating {source_id} ({city})... [OK] {len(city_metrics)} districts")
         combined[source_id] = {"metric_name": metric_name, "metrics": metrics}
+
+    validate_combined_metrics(combined, populations, sources_config)
     return combined
 
 

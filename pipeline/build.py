@@ -24,6 +24,32 @@ WEB_DATA_DIR = REPO_DIR / "web" / "public" / "data"
 CITY_LABELS = {"stpaul": "ST. PAUL", "mpls": "MINNEAPOLIS"}
 
 
+
+REQUIRED_INDEX_KEYS = {
+    "safety", "opportunity", "amenities", "transportation", "affordability",
+    "walkability_score", "education_score", "commute_score", "broadband_score",
+}
+
+
+def validate_health_scores(health_scores, expected_district_ids):
+    """Every district must have a complete, in-range score record. Missing
+    sub-scores used to silently drop out of the blend (e.g. Walk/Bike or
+    one city's Opportunity inputs), making component weights differ by
+    district/city."""
+    expected = {int(d) for d in expected_district_ids}
+    got = set(health_scores)
+    if got != expected:
+        raise ValueError(f"Health scores missing districts: {sorted(expected - got)}; "
+                         f"unexpected: {sorted(got - expected)}")
+    for district_id, rec in health_scores.items():
+        indices = rec.get("indices", {})
+        missing = REQUIRED_INDEX_KEYS - set(indices)
+        if missing:
+            raise ValueError(f"District {district_id}: missing index keys {sorted(missing)}")
+        score = rec.get("health_score")
+        if score is None or not (0 <= score <= 100):
+            raise ValueError(f"District {district_id}: invalid health_score {score!r}")
+
 def build(city, aggregated, health_scores):
     """Build orchestration for a single city, from data already aggregated
     and scored across BOTH cities together (see core/health_score.py's
@@ -82,7 +108,7 @@ def build(city, aggregated, health_scores):
         "metadata": {
             "total_districts": len(neighborhoods_data),
             "data_generated": pd.Timestamp.now().isoformat(),
-            "note": "Snapshot of all-time aggregated health metrics, normalized jointly across St. Paul and Minneapolis"
+            "note": "Current health metrics snapshot (crime/permits in a shared cross-city date window), normalized jointly across St. Paul and Minneapolis"
         }
     }
 
@@ -227,6 +253,8 @@ if __name__ == "__main__":
     aggregated = aggregate_all_combined()
     print()
     health_scores = compute_health_scores_combined(aggregated)
+    expected_district_ids = sorted(set().union(*[set(v["metrics"]) for v in aggregated.values()]))
+    validate_health_scores(health_scores, expected_district_ids)
     print(f"[OK] Computed scores for {len(health_scores)} districts (both cities pooled)")
     print()
 

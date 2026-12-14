@@ -19,7 +19,7 @@ PIPELINE_DIR = Path(__file__).resolve().parent.parent
 NON_CRIME_INCIDENTS = {"Proactive Police Visit", "Community Event"}
 
 
-def clean_crime(crosswalk_file="crosswalks/crime_neighborhood_to_district.json"):
+def clean_crime(crosswalk_file="crosswalks/crime_neighborhood_to_district.json", apply_window=True):
     """
     Clean crime data and assign district_id via the neighborhood->district
     crosswalk (block-center coordinates for map points come from
@@ -39,8 +39,11 @@ def clean_crime(crosswalk_file="crosswalks/crime_neighborhood_to_district.json")
         crime = crime[~crime["INCIDENT"].astype(str).str.strip().isin(NON_CRIME_INCIDENTS)]
     # Restricted to a shared recent-years window so St. Paul's longer crime
     # history doesn't inflate its rate relative to Minneapolis's shorter
-    # one - see core/date_window.py.
-    crime = filter_recent_years(crime, "DATE", epoch_ms=True)
+    # one - see core/date_window.py. aggregate.py's combined build applies
+    # the actual shared window after loading both cities; trend exports pass
+    # apply_window=False to keep full history.
+    if apply_window:
+        crime = filter_recent_years(crime, "DATE", epoch_ms=True)
 
     # Load crosswalk
     crosswalk = load_crosswalk(crosswalk_file)

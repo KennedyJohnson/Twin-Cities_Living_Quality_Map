@@ -111,6 +111,8 @@ def external(rows, rng):
 def main():
     rng = np.random.default_rng(SEED)
     rows = load_rows()
+    if len(rows) != 28 or any(r.get(k) is None for r in rows for k in COMPONENTS):
+        raise ValueError(f"Expected 28 complete district rows for score validation, got {len(rows)}")
     result = {"n_districts": len(rows), "sensitivity": sensitivity(rows, rng), "external": external(rows, rng)}
     OUT.write_text(json.dumps(result, separators=(",", ":")))
     shutil.copy(OUT, DATA / "score_validation.json")
