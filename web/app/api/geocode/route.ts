@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { isRateLimited } from '@/lib/rateLimit';
 
 // Proxies Nominatim search so requests carry a proper User-Agent - browsers
 // won't let client-side fetch() set one, and Nominatim's usage policy
 // requires it to identify the app, so direct client calls can be silently
 // rate-limited/blocked even when the same query works server-side.
 export async function GET(request: NextRequest) {
-  const q = request.nextUrl.searchParams.get('q');
+  if (isRateLimited(request)) {
+    return NextResponse.json(
+      { error: 'Too many searches, try again shortly' },
+      { status: 429, headers: { 'Retry-After': '60' } }
+    );
+  }
+  const q = request.nextUrl.searchParams.get('q')?.trim();
   if (!q) {
     return NextResponse.json({ error: 'Missing q parameter' }, { status: 400 });
   }
