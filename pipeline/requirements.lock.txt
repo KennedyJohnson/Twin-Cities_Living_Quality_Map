@@ -16,7 +16,7 @@ Pygments==2.21.0
 pytest==9.2.0
 python-dateutil==3.0.0
 requests==2.34.2
-scikit-learn==1.9.1
+scikit-learn==1.10.0
 scipy==1.18.1
 shap==0.54.1
 shapely==2.2.0
