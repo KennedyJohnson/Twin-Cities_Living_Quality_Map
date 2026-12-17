@@ -4,61 +4,39 @@ on:
   pull_request:
   push:
     branches: [main]
-  # refresh-data.yml runs this on its automated branch so the commit has the checks main requires
   workflow_dispatch: {}
 
 permissions:
   contents: read
 
 jobs:
-  pipeline-tests:
+  checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-
       - uses: actions/setup-python@v7
         with:
           python-version: '3.15'
-
       - name: Install pipeline dependencies
         working-directory: pipeline
         run: pip install -r requirements-dev.txt
-
-      - name: Run pytest
-        working-directory: pipeline
-        run: python -m pytest tests/ -v
-
-  frontend-e2e:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: 'npm'
           cache-dependency-path: web/package-lock.json
-
       - name: Install frontend dependencies
         working-directory: web
         run: npm ci
-
-      - name: Lint
-        working-directory: web
-        run: npm run lint
-
+      - name: Checks
+        run: bash scripts/check.sh
       - name: Install Playwright browsers
         working-directory: web
         run: npx playwright install --with-deps chromium
-
-      - name: Build
-        working-directory: web
-        run: npm run build
-
       - name: Run Playwright tests
         working-directory: web
         run: npx playwright test
-
       - uses: actions/upload-artifact@v7
         if: always()
         with:

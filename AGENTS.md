@@ -3,6 +3,7 @@
 Scores St. Paul's 17 districts + Minneapolis's 11 communities (and any 1-mile radius) 0-100. Python pipeline (`pipeline/`) → JSON in `web/public/data/` → Next.js + TypeScript (`web/`) on Cloudflare Workers via OpenNext. Not GitHub Pages.
 
 ## Commands
+- Checks (also CI): `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map && bash scripts/check.sh` — pipeline pytest, web lint and build; CI then runs Playwright e2e.
 - Pipeline tests (no network/key): `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/pipeline && .venv/bin/python -m pytest tests/ -q` (venv missing? `python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt`)
 - Post-build data gate: `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/pipeline && python validate_outputs.py` (runs in `refresh-data.yml` before commit)
 - Web checks: `cd ~/Documents/Github/Twin-Cities_Living_Quality_Map/web && npm ci && npm run lint && npm run build && npx playwright test` (`npx playwright install chromium` if missing). Lint baseline: 0 errors, 36 warnings.
@@ -28,7 +29,7 @@ Scores St. Paul's 17 districts + Minneapolis's 11 communities (and any 1-mile ra
 - `district_id` 1-17 = St. Paul, 101-111 = Minneapolis.
 - Housing Production and Service Requests cleaners/exports are intentionally unused (not comparable across cities). Don't wire them back into the score.
 - Cross-city cleaner filters are deliberate (St. Paul crime drops Proactive Police Visit/Community Event; MPLS crime drops duplicate NIBRS subsets/Shots Fired; permits limited to shared categories; MPLS permits deduped by `permitNumber`). Don't remove them.
-- No ZIP geography anywhere (removed 2026-12); Zillow is fetched by ZIP and apportioned to districts.
+- No ZIP geography anywhere; Zillow is fetched by ZIP and apportioned to districts.
 - Home-value prediction is not part of the score (it barely beats a no-feature baseline).
 
 ## Supabase / secrets
@@ -38,4 +39,4 @@ Scores St. Paul's 17 districts + Minneapolis's 11 communities (and any 1-mile ra
 - `workers/supabase-keepalive/` is a separate Cloudflare cron Worker (deployed with `wrangler`, not by CI).
 
 ## Done when
-- pytest passes, `npm run lint && npm run build` pass with 0 errors, and the map works at desktop and 375px with no horizontal scroll.
+- `bash scripts/check.sh` passes, and the map works at desktop and 375px with no horizontal scroll.
