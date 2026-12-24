@@ -136,3 +136,75 @@ test('/data-sources redirects to the Methods page', async ({ page }) => {
   await expect(page).toHaveURL(/\/about/);
   await expect(page.locator('#data-sources')).toBeVisible();
 });
+
+test('clicking inside a recommended region does not drop a search pin', async ({ page }) => {
+  await page.route('**/rpc/houses_in_bbox**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+  );
+  await page.goto('/#weights=safety:8,opportunity:5,amenities:2,transportation:5,affordability:5');
+  await page.getByRole('button', { name: /Find Your Match/ }).click();
+  await page.locator('.match-finder-panel label').filter({ hasText: /^\s*House\s*$/ }).locator('input').check();
+  const firstRegion = page.locator('.match-finder-listing-header').first();
+  await expect(firstRegion).toBeVisible({ timeout: 15000 });
+  // House-only + stubbed houses means the active region has zero clickable
+  // building dots, so any circle click lands on the region path itself.
+  await expect(firstRegion).toContainText('0 apts nearby');
+  await firstRegion.click();
+  const regionTitle = await page.locator('.district-title').textContent({ timeout: 10000 });
+
+  const settledBox = async (selector: string) => {
+    const locator = page.locator(selector).first();
+    await expect(locator).toBeVisible({ timeout: 10000 });
+    let previous = await locator.boundingBox();
+    for (let i = 0; i < 30; i++) {
+      await page.waitForTimeout(100);
+      const current = await locator.boundingBox();
+      if (
+        previous &&
+        current &&
+        Math.abs(current.x - previous.x) < 1 &&
+        Math.abs(current.y - previous.y) < 1 &&
+        Math.abs(current.width - previous.width) < 1 &&
+        Math.abs(current.height - previous.height) < 1
+      ) {
+        return current;
+      }
+      previous = current;
+    }
+    throw new Error('Map selection did not settle');
+  };
+
+  // Numbered region badge and the circle's filled area must only select the
+  // region - Leaflet's map-click fallback must not also fire and drop a pin.
+  const badgeBox = await settledBox('.match-region-center-icon div[style*="width:34px"]');
+  await page.mouse.click(badgeBox.x + badgeBox.width / 2, badgeBox.y + badgeBox.height / 2);
+  await page.waitForTimeout(800);
+  await expect(page.locator('.search-marker-icon')).toHaveCount(0);
+  await expect(page.locator('.district-title')).toHaveText(regionTitle!);
+
+  const circleBox = await settledBox('path.leaflet-interactive[stroke-width="2.5"]');
+  const candidates: [number, number][] = [
+    [0.78, 0.5],
+    [0.22, 0.5],
+    [0.5, 0.22],
+    [0.5, 0.78],
+    [0.7, 0.7],
+    [0.3, 0.3],
+  ];
+  for (const [fx, fy] of candidates) {
+    const x = circleBox.x + circleBox.width * fx;
+    const y = circleBox.y + circleBox.height * fy;
+    const hitsActiveCircle = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.matches('path[stroke-width="2.5"]') ?? false,
+      { x, y }
+    );
+    if (!hitsActiveCircle) continue;
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(800);
+    await expect(page.locator('.search-marker-icon')).toHaveCount(0);
+    await expect(page.locator('.district-title')).toHaveText(regionTitle!);
+    await expect.poll(() => page.evaluate(() => window.location.search)).not.toContain('at=');
+    return;
+  }
+  throw new Error('Could not find an exposed point inside the active region circle');
+});
