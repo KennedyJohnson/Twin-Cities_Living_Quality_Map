@@ -19,7 +19,7 @@ from core.http_cache import cached_get
 import pandas as pd
 from pathlib import Path
 from shapely.geometry import Point, shape
-from core.load import resolve_boundaries, get_latest_acs_year, district_shapes
+from core.load import resolve_boundaries, get_latest_acs_year, district_shapes, district_for_point
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 

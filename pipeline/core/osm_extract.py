@@ -29,6 +29,7 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 
 import json
+import os
 import threading
 import time
 from pathlib import Path
@@ -287,7 +288,8 @@ def query_osm(node_matcher=None, way_matcher=None, want_way_geometry=False, bbox
     if cache_key:
         QUERY_CACHE_DIR.mkdir(parents=True, exist_ok=True)
         cache_path = _query_cache_path(cache_key)
-        tmp_path = cache_path.with_suffix(".json.tmp")
+        # Unique temp name per thread: two cleaners can compute the same cache key concurrently.
+        tmp_path = cache_path.with_name(f"{cache_path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(elements, f)
         tmp_path.replace(cache_path)
