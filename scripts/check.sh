@@ -10,4 +10,6 @@ if ! "$py" -c "import pytest" >/dev/null 2>&1; then
   exit 1
 fi
 (cd "$root/pipeline" && "$py" -m pytest tests/ -q)
+# The same gate the data refresh runs before committing (catches zero-filled or missing city metrics).
+(cd "$root/pipeline" && "$py" validate_outputs.py)
 (cd "$root/web" && npm run lint && npm run build)
