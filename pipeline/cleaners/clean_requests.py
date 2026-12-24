@@ -11,7 +11,7 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 import pandas as pd
 import json
 from pathlib import Path
-from core.load import load_requests, resolve_boundaries
+from core.load import load_requests, resolve_boundaries, district_shapes
 from core.date_window import filter_recent_years
 from shapely.geometry import Point, shape
 

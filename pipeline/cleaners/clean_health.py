@@ -23,7 +23,7 @@ from core.http_cache import cached_get
 import pandas as pd
 from pathlib import Path
 from shapely.geometry import Point, shape
-from core.load import resolve_boundaries
+from core.load import resolve_boundaries, district_shapes
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 PLACES_URL = "https://data.cdc.gov/resource/cwsq-ngmh.json"

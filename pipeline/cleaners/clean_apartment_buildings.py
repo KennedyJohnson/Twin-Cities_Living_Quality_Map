@@ -24,7 +24,7 @@ from pathlib import Path
 import pandas as pd
 from core.http_cache import cached_get, LONG_TTL_SECONDS
 from core.osm_extract import query_osm
-from core.load import resolve_boundaries
+from core.load import resolve_boundaries, district_shapes
 from shapely.geometry import Point, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent

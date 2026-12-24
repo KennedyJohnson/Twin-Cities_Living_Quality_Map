@@ -20,7 +20,7 @@ from cleaners.clean_housing_price import (
     _load_census_api_key,
     _fetch_tract_centroids,
 )
-from core.load import resolve_boundaries
+from core.load import resolve_boundaries, district_shapes
 from shapely.geometry import Point, shape
 import requests
 from core.http_cache import cached_get

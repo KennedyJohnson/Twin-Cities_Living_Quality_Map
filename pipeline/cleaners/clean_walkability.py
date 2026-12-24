@@ -18,7 +18,7 @@ import json
 from core.osm_extract import query_osm, DEFAULT_BBOX
 import pandas as pd
 from pathlib import Path
-from core.load import resolve_boundaries
+from core.load import resolve_boundaries, district_shapes
 from shapely.geometry import LineString, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent

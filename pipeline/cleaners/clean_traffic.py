@@ -18,7 +18,7 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 import pandas as pd
 from pathlib import Path
-from core.load import resolve_boundaries, _fetch_arcgis_paginated
+from core.load import resolve_boundaries, _fetch_arcgis_paginated, district_shapes
 from shapely.geometry import LineString, shape
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent

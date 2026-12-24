@@ -17,7 +17,7 @@ sys.path.insert(0, str(_BootstrapPath(__file__).resolve().parent.parent))
 
 import numpy as np
 from shapely.geometry import Point, shape
-from core.load import load_boundaries, load_population
+from core.load import load_boundaries, load_population, district_shapes
 from core.osm_extract import query_osm
 from cleaners.clean_transit import _fetch_nodes as _fetch_transit_nodes
 from cleaners.clean_schools import _fetch_nodes as _fetch_school_nodes

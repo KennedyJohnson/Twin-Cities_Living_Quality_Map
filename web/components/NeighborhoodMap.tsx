@@ -285,6 +285,11 @@ function MapContent({
   const map = useMap();
   const radiusBaselineRef = useRef<Record<'stpaul' | 'mpls', RadiusBaseline | null>>({ stpaul: null, mpls: null });
   const tractsAffordabilityRef = useRef<Record<'stpaul' | 'mpls', TractAffordabilityRow[]>>({ stpaul: [], mpls: [] });
+  // Radius scoring needs every point/trail, independent of which map layers are switched on.
+  const radiusPointsRef = useRef<{ source: string; latlng: L.LatLng }[]>([]);
+  const radiusTrailsRef = useRef<{ source: string; latlngs: L.LatLng[] }[]>([]);
+  const overlaysReadyRef = useRef(false);
+  const [radiusDataVersion, setRadiusDataVersion] = useState(0);
   const onPlaceScoreComputedRef = useRef(onPlaceScoreComputed);
   onPlaceScoreComputedRef.current = onPlaceScoreComputed;
   // District layers (St. Paul + Minneapolis, pooled together - see
@@ -889,6 +894,7 @@ function MapContent({
               showMapDataNotice(map, '1-mile point scoring data unavailable — point scores may be incomplete. Reload to try again.');
             }
           }
+          setRadiusDataVersion((v) => v + 1);
         })();
 
         // The map itself (boundaries, districts, outlines) is fully usable at
@@ -1055,6 +1061,8 @@ function MapContent({
           labelGroupsRef.current = {};
           trailEntriesRef.current = [];
           pendingSourcesRef.current = new Map();
+          radiusPointsRef.current = [];
+          radiusTrailsRef.current = [];
           const fetchedLayerFiles = await Promise.all(
             POINT_LAYER_FILES.map(async ({ key, url }) => {
               const geojson = await fetchJson<any>(url, isFeatureCollection, { timeoutMs: 25_000 });
@@ -1073,6 +1081,21 @@ function MapContent({
             if (!fetched || cancelled) continue;
             for (const feature of fetched.geojson.features || []) {
               const source = feature.properties?.source || 'other';
+              const geom = feature.geometry;
+              if (geom?.type === 'LineString') {
+                const coords = (geom.coordinates || []) as [number, number][];
+                if (coords.length >= 2) {
+                  radiusTrailsRef.current.push({
+                    source,
+                    latlngs: coords.map(([lon, lat]) => L.latLng(lat, lon)),
+                  });
+                }
+              } else if (geom?.type === 'Point') {
+                const [lon, lat] = geom.coordinates || [];
+                if (Number.isFinite(lat) && Number.isFinite(lon)) {
+                  radiusPointsRef.current.push({ source, latlng: L.latLng(lat, lon) });
+                }
+              }
               const list = pendingSourcesRef.current.get(source);
               if (list) list.push(feature);
               else pendingSourcesRef.current.set(source, [feature]);
@@ -1080,6 +1103,8 @@ function MapContent({
           }
 
           buildPendingRef.current = buildPending;
+          overlaysReadyRef.current = true;
+          setRadiusDataVersion((v) => v + 1);
           await buildPending();
         };
 
@@ -1274,21 +1299,20 @@ function MapContent({
       // client-side raw geometry are included).
       if (onPlaceScoreComputedRef.current) {
         const { lat, lon, label, address } = searchMarker;
+        // Point scores always use every source, not only the visible map layers.
+        if (!overlaysReadyRef.current) {
+          loadOverlaysRef.current?.().catch((err) => console.error('Failed to load map overlays:', err));
+          return;
+        }
         let cancelled = false;
         findDistrictForPoint(lat, lon).then((result) => {
           if (cancelled) return;
           const city = result ? cityForDistrictId(result.districtId) : 'stpaul';
           const baseline = radiusBaselineRef.current[city];
-          if (!baseline) return;
-
-          const points: PointEntry[] = [];
-          for (const entries of Object.values(labelEntriesRef.current)) {
-            for (const entry of entries) {
-              points.push({ source: entry.source, latlng: entry.marker.getLatLng() });
-            }
-          }
-          const trails: TrailEntry[] = trailEntriesRef.current.map((t) => ({ latlngs: t.latlngs, source: t.source }));
           const tracts = tractsAffordabilityRef.current[city];
+          if (!baseline || !tracts.length) return;
+          const points: PointEntry[] = radiusPointsRef.current;
+          const trails: TrailEntry[] = radiusTrailsRef.current;
 
           const neighborhood = computeRadiusNeighborhood({
             lat,
@@ -1317,7 +1341,7 @@ function MapContent({
     // same element) and re-fired the radius-score computation, whose result is
     // a fresh object passed to setSelectedDistrict, causing another render and
     // so on in a loop.
-  }, [searchMarker, map]);
+  }, [searchMarker, map, radiusDataVersion]);
 
   // "Find Your Match" area recommendations: a numbered, colored circle per
   // recommended district - its 1-mile radius, anchored on that district's

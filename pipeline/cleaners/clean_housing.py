@@ -12,7 +12,7 @@ import math
 import pandas as pd
 import json
 from pathlib import Path
-from core.load import load_housing, resolve_boundaries
+from core.load import load_housing, resolve_boundaries, district_shapes
 from core.date_window import filter_recent_years
 from shapely.geometry import Point, shape
 

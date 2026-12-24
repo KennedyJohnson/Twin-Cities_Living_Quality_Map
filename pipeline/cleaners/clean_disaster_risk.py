@@ -22,7 +22,7 @@ from core.http_cache import cached_get
 import pandas as pd
 from pathlib import Path
 from shapely.geometry import Point, shape
-from core.load import resolve_boundaries
+from core.load import resolve_boundaries, district_shapes
 
 PIPELINE_DIR = Path(__file__).resolve().parent.parent
 NRI_FEATURE_SERVER = "https://services.arcgis.com/XG15cJAlne2vxtgt/arcgis/rest/services/National_Risk_Index_Census_Tracts/FeatureServer/0"
