@@ -220,6 +220,9 @@ interface NeighborhoodMapProps {
   // Set while the user hovers a letter grade in the legend's scale strip -
   // districts matching that grade get emphasized and all others dimmed.
   highlightedGrade?: LetterGrade | null;
+  // Incremented by the page whenever a new explicit selection starts, so a
+  // still-pending bare-map click lookup doesn't overwrite that selection.
+  selectionVersionRef?: { current: number };
 }
 
 // The overlay files are split by city, not by source, so one visible source is
@@ -277,6 +280,7 @@ function MapContent({
   onSelectApartmentBuilding,
   housesVisible = false,
   highlightedGrade = null,
+  selectionVersionRef,
 }: NeighborhoodMapProps) {
   const map = useMap();
   const radiusBaselineRef = useRef<Record<'stpaul' | 'mpls', RadiusBaseline | null>>({ stpaul: null, mpls: null });
@@ -359,6 +363,9 @@ function MapContent({
   onOverlaysLoadingChangeRef.current = onOverlaysLoadingChange;
   const onMapClickRef = useRef(onMapClick);
   onMapClickRef.current = onMapClick;
+  // Bare-map clicks resolve their district asynchronously; any selection made
+  // in the meantime invalidates that lookup instead of overwriting it.
+  const mapClickRequestRef = useRef(0);
   // Held in a ref (like every other callback prop here) so the big map-loading
   // effect below does NOT depend on this prop's identity. page.tsx defines
   // handleDistrictSelect/handleMapClick inline, so they get a new identity on
@@ -456,7 +463,10 @@ function MapContent({
         const clusterMarker = L.marker([cluster.avgLat, cluster.avgLng], {
           icon: makeClusterIcon(cluster.count),
         });
-        clusterMarker.on('click', () => map.fitBounds(cluster.bounds.pad(0.3)));
+        clusterMarker.on('click', () => {
+          mapClickRequestRef.current += 1;
+          map.fitBounds(cluster.bounds.pad(0.3));
+        });
         group.addLayer(clusterMarker);
         newClusterMarkers.push(clusterMarker);
       }
@@ -518,6 +528,16 @@ function MapContent({
   }, [searchMarker]);
 
   useEffect(() => {
+    const invalidatePendingMapClick = () => {
+      mapClickRequestRef.current += 1;
+    };
+    map.on('popupopen', invalidatePendingMapClick);
+    return () => {
+      map.off('popupopen', invalidatePendingMapClick);
+    };
+  }, [map]);
+
+  useEffect(() => {
     scoreMetricRef.current = scoreMetric;
   }, [scoreMetric]);
 
@@ -574,6 +594,7 @@ function MapContent({
   // selected (or anywhere while a place pin is down) scores that exact spot.
   // While picking a district to compare, clicks always pick districts.
   const handleDistrictClick = (lat: number, lng: number, neighborhood: Neighborhood) => {
+    mapClickRequestRef.current += 1;
     const selected = selectedDistrictRef.current;
     const placeActive = !!searchMarkerPropRef.current;
     const insideSelected = !!selected && !selected.is_radius && selected.district_id === neighborhood.district_id;
@@ -594,7 +615,11 @@ function MapContent({
       const target = e.originalEvent?.target as Node | null;
       const markerEl = searchMarkerRef.current?.getElement();
       if (target && markerEl && markerEl.contains(target)) return;
+      const requestId = ++mapClickRequestRef.current;
+      const selectionAtClick = selectionVersionRef?.current ?? 0;
       resolveNeighborhoodForPoint(e.latlng.lat, e.latlng.lng).then((neighborhood) => {
+        if (mapClickRequestRef.current !== requestId) return;
+        if (selectionVersionRef && selectionVersionRef.current !== selectionAtClick) return;
         if (neighborhood) handleDistrictClickRef.current(e.latlng.lat, e.latlng.lng, neighborhood);
       });
     };
@@ -922,7 +947,7 @@ function MapContent({
               const coords = (feature.geometry?.coordinates || []) as [number, number][];
               if (coords.length < 2) continue;
               const latlngs = coords.map(([lon, lat]) => L.latLng(lat, lon));
-              const polyline = L.polyline(latlngs, { color, weight: 2, opacity: 0.6 });
+              const polyline = L.polyline(latlngs, { color, weight: 2, opacity: 0.6, bubblingMouseEvents: false });
               const featLabel = feature.properties?.label || source;
               const details = feature.properties?.details as Record<string, string | number> | undefined;
               let html = `<div style="font-weight:600;margin-bottom:4px;">${escapeHtml(String(featLabel))}</div>`;
@@ -1176,11 +1201,14 @@ function MapContent({
           const neighborhood = neighborhoodMap.get(districtId);
           const isOverBudget = excludedDistrictIds?.has(districtId) ?? false;
           const isSelected = selectedDistrict?.district_id === districtId;
+          const isCompare = compareDistrict?.district_id === districtId;
 
           if (!highlightedGrade) {
             layer.setStyle({
+              color: isSelected || isCompare ? '#e8963a' : '#fffdf7',
+              weight: isSelected || isCompare ? 4 : 1.5,
+              opacity: isSelected || isCompare ? 1 : 0.9,
               fillOpacity: isOverBudget ? 0.25 : 0.7,
-              weight: isSelected ? 5 : 2,
             });
             return;
           }
@@ -1191,12 +1219,12 @@ function MapContent({
 
           layer.setStyle({
             fillOpacity: matches ? 0.9 : 0.1,
-            weight: matches ? (isSelected ? 6 : 4) : (isSelected ? 5 : 2),
+            weight: matches ? (isSelected || isCompare ? 6 : 4) : (isSelected || isCompare ? 5 : 2),
           });
         });
       }
     }
-  }, [highlightedGrade, scoreMetric, matchWeights, excludedDistrictIds, selectedDistrict, colorMetric, colorMetricData]);
+  }, [highlightedGrade, scoreMetric, matchWeights, excludedDistrictIds, selectedDistrict, compareDistrict, colorMetric, colorMetricData]);
 
   // Drop (or move) a labeled marker at the searched address/place so the
   // user can see exactly what location their search resolved to.
@@ -1218,9 +1246,10 @@ function MapContent({
         className: 'search-marker-label',
       });
       marker.on('click', (e: L.LeafletMouseEvent) => {
-        // Stop the native event too, so the map's own DOM click listener
-        // (which re-drops a pin in 'place' mode) never sees this click.
-        L.DomEvent.stop(e.originalEvent ?? (e as unknown as Event));
+        // Stop the Leaflet event (and therefore the map's own click handler)
+        // so clicking the pin only clears it instead of re-dropping a pin.
+        mapClickRequestRef.current += 1;
+        L.DomEvent.stopPropagation(e);
         onClearSearchMarkerRef.current?.();
       });
       marker.addTo(map);
@@ -1245,7 +1274,9 @@ function MapContent({
       // client-side raw geometry are included).
       if (onPlaceScoreComputedRef.current) {
         const { lat, lon, label, address } = searchMarker;
+        let cancelled = false;
         findDistrictForPoint(lat, lon).then((result) => {
+          if (cancelled) return;
           const city = result ? cityForDistrictId(result.districtId) : 'stpaul';
           const baseline = radiusBaselineRef.current[city];
           if (!baseline) return;
@@ -1270,8 +1301,12 @@ function MapContent({
             tracts,
             containingDistrictId: result?.districtId ?? null,
           });
+          if (cancelled) return;
           onPlaceScoreComputedRef.current?.(neighborhood);
         });
+        return () => {
+          cancelled = true;
+        };
       }
     }
     // NOTE: deliberately does NOT depend on onClearSearchMarker (read through
@@ -1333,7 +1368,13 @@ function MapContent({
       return closest;
     };
     const handleRegionAreaClick = (region: MatchRegion, e: L.LeafletMouseEvent) => {
-      L.DomEvent.stop(e.originalEvent ?? (e as unknown as Event));
+      // Pass the Leaflet event: L.DomEvent.stopPropagation sets
+      // originalEvent._stopped, which is what makes Leaflet skip the map's
+      // own click handler. Passing the native event only stops native DOM
+      // bubbling and still lets the map click fallback fire right after a
+      // house/building is selected here (which immediately deselected it).
+      mapClickRequestRef.current += 1;
+      L.DomEvent.stopPropagation(e);
       const building = region.id === activeRegionId ? findClickedBuilding(region, e) : null;
       if (building) {
         onSelectApartmentBuildingRef.current?.({ ...building, district_id: region.districtId });
@@ -1354,6 +1395,7 @@ function MapContent({
         fillColor: color,
         fillOpacity: active ? 0.12 : 0.05,
         dashArray: active ? undefined : '4 4',
+        bubblingMouseEvents: false,
       });
       circle.on('click', (e: L.LeafletMouseEvent) => handleRegionAreaClick(region, e));
       circle.addTo(circleGroup);
@@ -1361,12 +1403,19 @@ function MapContent({
       const marker = L.marker([region.center.lat, region.center.lon], {
         pane: 'regionPane',
         icon: makeRegionCenterIcon(region.rank, color, active),
+        bubblingMouseEvents: false,
       });
       marker.bindTooltip(escapeHtml(region.districtName), {
         direction: 'top',
         offset: [0, active ? -18 : -14],
       });
-      marker.on('click', (e: L.LeafletMouseEvent) => handleRegionAreaClick(region, e));
+      // The numbered badge represents the whole region, so clicking it always
+      // selects the region rather than the anchor building at its center.
+      marker.on('click', (e: L.LeafletMouseEvent) => {
+        mapClickRequestRef.current += 1;
+        L.DomEvent.stopPropagation(e);
+        onSelectRegionRef.current?.(region);
+      });
       marker.addTo(circleGroup);
     });
     circleGroup.addTo(map);
@@ -1442,6 +1491,7 @@ function MapContent({
         // Path layers bubble click events to the map by default; without
         // stopping it, the map's own click handler below fires right after
         // and overwrites this selection with its own district/place logic.
+        mapClickRequestRef.current += 1;
         L.DomEvent.stopPropagation(e);
         onSelectApartmentBuildingRef.current?.(b as ApartmentBuildingPoint);
       });
@@ -1495,6 +1545,7 @@ function MapContent({
             // Same selection flow as an apartment-building dot (fly-to, place
             // marker, 1-mile radius score); stop propagation so the map's own
             // click handler doesn't overwrite it.
+            mapClickRequestRef.current += 1;
             L.DomEvent.stopPropagation(e);
             onSelectApartmentBuildingRef.current?.({
               id: h.osm_id,
@@ -1583,6 +1634,7 @@ export default function NeighborhoodMap({
   onSelectApartmentBuilding,
   housesVisible,
   highlightedGrade,
+  selectionVersionRef,
 }: NeighborhoodMapProps) {
   return (
     <MapContainer
@@ -1618,6 +1670,7 @@ export default function NeighborhoodMap({
         onSelectApartmentBuilding={onSelectApartmentBuilding}
         housesVisible={housesVisible}
         highlightedGrade={highlightedGrade}
+        selectionVersionRef={selectionVersionRef}
       />
     </MapContainer>
   );

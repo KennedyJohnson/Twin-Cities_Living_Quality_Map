@@ -237,6 +237,9 @@ export default function Home() {
   // layer is here, auto-reveal must leave it alone so it doesn't override a
   // deliberate uncheck the next time a place gets selected.
   const userOverriddenSourcesRef = useRef<Set<string>>(new Set());
+  // Async map-click lookups (building snap, named place, reverse geocode)
+  // check this before applying; any newer selection bumps it.
+  const mapClickIdRef = useRef(0);
 
   const revealNearbyLayers = () => {
     setHiddenSources((prev) => {
@@ -263,6 +266,7 @@ export default function Home() {
   };
 
   const deselectPlace = () => {
+    mapClickIdRef.current += 1;
     setSearchMarker(null);
     setSelectedDistrict(null);
     exitCompare();
@@ -306,6 +310,7 @@ export default function Home() {
 
   const handleDistrictSelect = (district: Neighborhood | null) => {
     if (compareArmed && tryAddCompareDistrict(district)) return;
+    mapClickIdRef.current += 1;
     if (searchMarker) {
       setSearchMarker(null);
       hideAutoRevealedLayers();
@@ -323,6 +328,7 @@ export default function Home() {
     isNamedPlace: boolean
   ) => {
     if (compareArmed && tryAddCompareDistrict(district)) return;
+    mapClickIdRef.current += 1;
     // Shown briefly until NeighborhoodMap's radius-score effect reports the
     // computed 1-mile-radius result for this same searchMarker.
     setSelectedDistrict(district);
@@ -346,6 +352,8 @@ export default function Home() {
       }
     }
 
+    const clickId = ++mapClickIdRef.current;
+    exitCompare();
     // Drop the marker immediately at the raw click point so it appears
     // instantly, then refine it in place once the building-snap and
     // reverse-geocode calls (run in parallel, not sequentially) resolve.
@@ -366,6 +374,7 @@ export default function Home() {
     let namedPlaceApplied = false;
     let snappedPos = { lat, lon };
     snapToNearestBuilding(lat, lon).then((snapped) => {
+      if (mapClickIdRef.current !== clickId) return;
       snappedPos = snapped;
       if (namedPlaceApplied) return;
       setSearchMarker((prev) => (prev ? { ...prev, lat: snapped.lat, lon: snapped.lon } : prev));
@@ -375,12 +384,14 @@ export default function Home() {
     // `name` and falls back to the bare street address for the many buildings
     // that don't carry that specific tag.
     findNearestNamedPlace(lat, lon).then((named) => {
+      if (mapClickIdRef.current !== clickId) return;
       if (named) {
         namedPlaceApplied = true;
         setSearchMarker((prev) => (prev ? { lat: named.lat, lon: named.lon, label: named.name, isNamedPlace: true, address: prev.address } : prev));
       }
     });
     reverseGeocode(lat, lon).then(({ label, isNamedPlace, address }) => {
+      if (mapClickIdRef.current !== clickId) return;
       setSearchMarker((prev) => (prev && prev.label === 'Loading…' ? { ...snappedPos, label, isNamedPlace, address } : prev ? { ...prev, address } : prev));
     });
   };
@@ -390,14 +401,16 @@ export default function Home() {
   // matchRegions) and reveals the apartment buildings inside it as clickable
   // markers - the region itself is the recommendation, not any one building.
   const handleSelectRegion = (region: MatchRegion) => {
+    const selectionId = ++mapClickIdRef.current;
     setActiveRegionId(region.id);
     // Populate the sidebar with the recommended district itself, same as
     // clicking that district on the map (not a radius around one building).
     exitCompare();
     setSearchMarker(null);
+    hideAutoRevealedLayers();
     setFlyToLocation(region.center);
     getNeighborhoodById(region.districtId, cityForDistrictId(region.districtId)).then((d) => {
-      if (d) setSelectedDistrict(d);
+      if (mapClickIdRef.current === selectionId && d) setSelectedDistrict(d);
     }).catch(() => {});
   };
 
@@ -408,6 +421,8 @@ export default function Home() {
   // NeighborhoodMap's radius-score effect rather than reused from any match
   // ranking, same as any other map click.
   const handleSelectApartmentBuilding = (building: ApartmentBuildingPoint) => {
+    const clickId = ++mapClickIdRef.current;
+    exitCompare();
     setFlyToLocation({ lat: building.lat, lon: building.lon });
     setSearchMarker({
       lat: building.lat,
@@ -421,6 +436,7 @@ export default function Home() {
     // them with the reverse-geocoded street address instead.
     if (!building.address && building.district_id === 0) {
       reverseGeocode(building.lat, building.lon).then(({ address }) => {
+        if (mapClickIdRef.current !== clickId) return;
         if (!address) return;
         const parts = address.split(',').map((s) => s.trim());
         // Nominatim puts the house number first: "123, Grand Avenue, ..."
@@ -652,6 +668,7 @@ export default function Home() {
               onSelectApartmentBuilding={handleSelectApartmentBuilding}
               housesVisible={housesVisible}
               highlightedGrade={highlightedGrade}
+              selectionVersionRef={mapClickIdRef}
             />
           </PanelBoundary>
         </div>
